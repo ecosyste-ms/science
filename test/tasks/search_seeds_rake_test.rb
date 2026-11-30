@@ -467,6 +467,24 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     assert_equal "project.url", source.fetch("source")
   end
 
+  test "Parquet export omits bare DOI resolver URLs and retains identifiable DOIs" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    create(Project, url: "https://github.com/export/doi", science_score: 50,
+      repository: { "homepage" => "https://DOI.org" },
+      citation_file: { "cff-version" => "1.2.0", "title" => "Example Tool", "message" => "Please cite this software.",
+        "authors" => [{ "name" => "Example Team" }], "url" => "http://dx.doi.org/", "repository-code" => "https://www.doi.org/",
+        "doi" => "10.1234/tool" }.to_yaml)
+    create(Project, url: "https://github.com/export/doi-path", science_score: 50,
+      repository: { "homepage" => "https://doi.org/10.1234/tool" })
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+
+    literals = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "clues.parquet")).map { |row| row.fetch("value") }
+    assert_empty literals & %w[doi.org dx.doi.org/ www.doi.org/]
+    assert_includes literals, "10.1234/tool"
+    assert_includes literals, "doi.org/10.1234/tool"
+  end
+
   test "Parquet files resolve shared clues to their project, package and source" do
     File.stubs(:link).raises(Errno::ENOTSUP)
     ENV["OUTPUT"] = File.join(@directory, "parquet")
