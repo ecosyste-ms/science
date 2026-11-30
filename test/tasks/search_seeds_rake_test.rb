@@ -290,6 +290,29 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "Parquet flags ordinary words with evidence for each reviewed language" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    create(Project, url: "https://github.com/ryanxhr/por", name: "Por", science_score: 50)
+    create(Project, url: "https://github.com/dvdscripter/ini", name: "INI", science_score: 50)
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+
+    directory = ENV.fetch("OUTPUT")
+    clues = Parquet.each_row(File.join(directory, "clues.parquet")).index_by { |row| row.fetch("value") }
+    sources = JSON.parse(File.read(File.join(directory, "manifest.json"))).fetch("word_sources").index_by { |row| row.fetch("id") }
+    { "por" => %w[es pt], "ini" => %w[id] }.each do |word, languages|
+      clue = clues.fetch(word)
+      assert_equal [1, 1], clue.values_at("ordinary_word", "ambiguous"), word
+      evidence = JSON.parse(clue.fetch("word_evidence"))
+      assert_equal languages, evidence.pluck("language").sort
+      evidence.each do |item|
+        source = sources.fetch(item.fetch("source"))
+        assert_equal [item.fetch("language"), "reviewed_list"], source.values_at("language", "kind")
+        assert_equal Digest::SHA256.file(Rails.root.join(source.fetch("file"))).hexdigest, source.fetch("sha256")
+      end
+    end
+    assert_equal 0, clues.fetch("github.com/dvdscripter/ini").fetch("ambiguous")
+  end
+
   test "export flags scientific words calendar names and reviewed acronyms while retaining evidence" do
     project = create(Project, url: "https://github.com/clues/qgis", name: "QGIS", science_score: 50,
       codemeta: { "alternateName" => %w[substrate outlier metrics plasticity December Monday HCP ALS TensorFlow ClueTestName] }.to_json)
