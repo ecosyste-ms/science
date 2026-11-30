@@ -62,8 +62,8 @@ class SearchSeedClues
     words = SearchSeedWords.new
     generic_names = File.readlines(Rails.root.join("config/search_seed_generic_names.txt"), chomp: true).to_set
     clue = database.prepare(<<~SQL)
-      INSERT INTO clues (value, case_sensitive, ordinary_word, punctuation_only, non_specific_url, generic_name, word_evidence)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO clues (value, case_sensitive, ordinary_word, punctuation_only, non_specific_url, generic_name, word_evidence, dotted_number)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(value, case_sensitive) DO UPDATE SET
         non_specific_url = MAX(non_specific_url, excluded.non_specific_url),
         generic_name = MAX(generic_name, excluded.generic_name)
@@ -78,8 +78,9 @@ class SearchSeedClues
         punctuation_only = literal.match?(/[\p{L}\p{N}]/) ? 0 : 1
         non_specific_url = %w[repository_url homepage_url].include?(type) && non_specific_url?(value) ? 1 : 0
         generic_name = type == "name" && generic_names.include?(literal) ? 1 : 0
+        dotted_number = literal.match?(/\A[0-9]+(?:\.[0-9]+)+\z/) ? 1 : 0
         clue_id = clue.execute(literal, case_sensitive ? 1 : 0, ordinary_word, punctuation_only,
-          non_specific_url, generic_name, JSON.generate(word_evidence)).next.first
+          non_specific_url, generic_name, JSON.generate(word_evidence), dotted_number).next.first
         link.execute(clue_id, id, variant)
       end
     end
@@ -100,7 +101,7 @@ class SearchSeedClues
          FROM clue_candidates WHERE clue_id = c.id);
       UPDATE clues SET bare_year = 1 WHERE value GLOB '19[0-9][0-9]' OR value GLOB '20[0-9][0-9]';
       UPDATE clues SET ambiguous = shared_name OR COALESCE(ordinary_word, 0) = 1 OR short_name
-        OR punctuation_only OR non_specific_url OR generic_name OR bare_year;
+        OR punctuation_only OR non_specific_url OR generic_name OR bare_year OR dotted_number;
     SQL
   ensure
     clue&.close
