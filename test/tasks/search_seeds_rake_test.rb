@@ -256,7 +256,7 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     end
   end
 
-  test "export flags ordinary words and punctuation without removing names or source links" do
+  test "export flags ordinary words and keeps punctuation-only names as raw seeds" do
     project = create(Project, url: "https://github.com/clues/and", name: "AND", science_score: 50,
       packages: [{ "name" => "and", "ecosystem" => "cran" }],
       codemeta: { "alternateName" => ["Can", "based", "Fig", "Differences", "Survey", "Sample", "Patterns",
@@ -268,10 +268,6 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
       %w[and can based fig differences survey sample patterns method content].each do |word|
         assert_equal [1, 0, 1], db.get_first_row(
           "SELECT ordinary_word, punctuation_only, ambiguous FROM clues WHERE value = ?", word), word
-      end
-      ["======", "***", "\u2026\u2014\u2026"].each do |value|
-        assert_equal [0, 1, 1], db.get_first_row(
-          "SELECT short_name, punctuation_only, ambiguous FROM clues WHERE value = ?", value), value
       end
       ["δ", "目录", "123", "c++", "cluetestname", "github.com/clues/and"].each do |value|
         assert_equal [nil, 0], db.get_first_row(
@@ -286,7 +282,10 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
         SELECT DISTINCT project_id FROM clue_candidates
         WHERE clue_id = (SELECT id FROM clues WHERE value = 'and')
       SQL
-      assert_equal 0, db.get_first_value("SELECT COUNT(*) FROM seeds s WHERE NOT EXISTS (SELECT 1 FROM clue_seeds cs WHERE cs.seed_id = s.id)")
+      assert_equal ["***", "======", "…—…"], db.execute(<<~SQL).flatten
+        SELECT s.value FROM seeds s WHERE NOT EXISTS (SELECT 1 FROM clue_seeds cs WHERE cs.seed_id = s.id)
+        ORDER BY s.value
+      SQL
     end
   end
 
@@ -502,6 +501,20 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     assert sources.any? { |r| r["package_entry_id"] == package_id && r["project_id"] == other.id }
     assert_equal [first.id, other.id].sort, rows.fetch("candidates").pluck("project_id").uniq.sort
     assert_equal manifest.dig("counts", "clue_seed_links"), rows.fetch("provenance").size
+  end
+
+  test "Parquet export skips punctuation-only URL and name clues" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    create(Project, url: "https://github.com/export/dot", name: "-", science_score: 50,
+      repository: { "homepage" => "http://." }, codemeta: { "alternateName" => ["C++"] }.to_json)
+    create(Project, url: "https://github.com/export/ellipsis", name: ":", science_score: 50,
+      repository: { "homepage" => "http://..." })
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+
+    values = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "clues.parquet")).map { |row| row.fetch("value") }
+    assert_empty values & %w[. ... - :]
+    assert_includes values, "c++"
   end
 
   test "scheduled task publishes the complete export before updating latest" do
