@@ -4,7 +4,7 @@ class SearchSeedParquetExport
   QUERIES = {
     clues: <<~SQL,
       SELECT id, value, case_sensitive, ambiguous, shared_name, ordinary_word, short_name,
-             punctuation_only, non_specific_url, generic_name, word_evidence, suggested_start_year
+             punctuation_only, non_specific_url, generic_name, word_evidence, suggested_start_year, bare_year
       FROM clues
     SQL
     candidates: <<~SQL,
@@ -20,7 +20,7 @@ class SearchSeedParquetExport
   }.freeze
   INTEGERS = %w[id clue_id project_id package_entry_id package_id seed_id case_sensitive ambiguous
                 shared_name ordinary_word short_name punctuation_only non_specific_url generic_name
-                suggested_start_year fork].freeze
+                suggested_start_year fork bare_year].freeze
 
   def initialize(output: nil, limit: nil, progress: nil)
     @output = File.expand_path(output.presence || Rails.root.join("tmp", "clues-#{Time.current.utc.strftime('%Y%m%dT%H%M%SZ')}"))

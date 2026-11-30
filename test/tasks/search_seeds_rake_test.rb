@@ -407,6 +407,22 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "Parquet flags standalone years and preserves names containing a year" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    create(Project, url: "https://github.com/export/year-clues", name: "Excel 2019", science_score: 50,
+      codemeta: { "alternateName" => %w[1899 1900 1999 2019 2099 2100 20190] }.to_json)
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+    clues = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "clues.parquet")).index_by { |row| row.fetch("value") }
+
+    %w[1900 1999 2019 2099].each do |year|
+      assert_equal [1, 1], clues.fetch(year).values_at("bare_year", "ambiguous"), year
+    end
+    ["1899", "2100", "20190", "excel 2019"].each do |value|
+      assert_equal [0, 0], clues.fetch(value).values_at("bare_year", "ambiguous"), value
+    end
+  end
+
   test "Parquet files resolve shared clues to their project, package and source" do
     File.stubs(:link).raises(Errno::ENOTSUP)
     ENV["OUTPUT"] = File.join(@directory, "parquet")
