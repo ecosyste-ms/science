@@ -98,7 +98,9 @@ class SearchSeedClues
       UPDATE clues AS c SET suggested_start_year =
         (SELECT CASE WHEN COUNT(*) = COUNT(suggested_start_year) THEN MIN(suggested_start_year) END
          FROM clue_candidates WHERE clue_id = c.id);
-      UPDATE clues SET ambiguous = shared_name OR COALESCE(ordinary_word, 0) = 1 OR short_name OR punctuation_only OR non_specific_url OR generic_name;
+      UPDATE clues SET bare_year = 1 WHERE value GLOB '19[0-9][0-9]' OR value GLOB '20[0-9][0-9]';
+      UPDATE clues SET ambiguous = shared_name OR COALESCE(ordinary_word, 0) = 1 OR short_name
+        OR punctuation_only OR non_specific_url OR generic_name OR bare_year;
     SQL
   ensure
     clue&.close
