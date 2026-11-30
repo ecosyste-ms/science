@@ -423,6 +423,28 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "Parquet flags dotted numbers and keeps their candidate and source" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    project = create(Project, url: "https://github.com/miditoolbox/1.1", name: "MIDI Toolbox 1.1", science_score: 50,
+      codemeta: { "alternateName" => %w[0.0 4.1.1 10.1038 v1.1 1..1 11] }.to_json)
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+    directory = ENV.fetch("OUTPUT")
+    clues = Parquet.each_row(File.join(directory, "clues.parquet")).index_by { |row| row.fetch("value") }
+    %w[0.0 1.1 4.1.1 10.1038].each do |value|
+      assert_equal [1, 1], clues.fetch(value).values_at("dotted_number", "ambiguous"), value
+    end
+    ["midi toolbox 1.1", "github.com/miditoolbox/1.1", "v1.1", "1..1", "11"].each do |value|
+      assert_equal 0, clues.fetch(value).fetch("dotted_number"), value
+    end
+
+    clue_id = clues.fetch("1.1").fetch("id")
+    candidate = Parquet.each_row(File.join(directory, "candidates.parquet")).find { |row| row["clue_id"] == clue_id }
+    source = Parquet.each_row(File.join(directory, "provenance.parquet")).find { |row| row["clue_id"] == clue_id }
+    assert_equal project.url, candidate.fetch("repository_url")
+    assert_equal "project.url", source.fetch("source")
+  end
+
   test "Parquet files resolve shared clues to their project, package and source" do
     File.stubs(:link).raises(Errno::ENOTSUP)
     ENV["OUTPUT"] = File.join(@directory, "parquet")

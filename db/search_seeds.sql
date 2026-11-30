@@ -68,6 +68,7 @@ CREATE TABLE clues (
   ambiguous INTEGER NOT NULL DEFAULT 0 CHECK (ambiguous IN (0, 1)),
   suggested_start_year INTEGER,
   bare_year INTEGER NOT NULL DEFAULT 0 CHECK (bare_year IN (0, 1)),
+  dotted_number INTEGER NOT NULL DEFAULT 0 CHECK (dotted_number IN (0, 1)),
   UNIQUE (value, case_sensitive)
 );
 
