@@ -33,6 +33,8 @@ class SearchSeedClues
     when "name"
       [[value.gsub(/\p{Space}+/, " ").strip, "whitespace", false]]
     when "repository_url", "homepage_url"
+      return [] if value.match?(%r{\Ahttps?://(?:(?:dx|www)\.)?doi\.org/?\z}i)
+
       [[value.sub(%r{\Ahttps?://}, ""), "schemeless_url", !github_repository_url?(value)]]
     when "doi", "rrid", "wikidata", "biotools"
       [[value, "identifier", false]]
