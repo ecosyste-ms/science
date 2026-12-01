@@ -40,6 +40,20 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "project cards allow long keywords and field labels to wrap" do
+    keyword = "metagenomesequencingclassification"
+    @project.update!(keywords: [keyword])
+    field = Field.create!(name: "Biochemistry, Genetics and Molecular Biology", domain: "life_sciences", openalex_id: "13")
+    @project.project_fields.create!(field: field, confidence_score: 0.9)
+
+    get projects_url
+
+    assert_select "#project_#{@project.id} .text-break" do
+      assert_select ".text-wrap a", text: keyword
+      assert_select ".text-wrap a", text: field.name
+    end
+  end
+
   test "keyword listings preserve visibility ranking and exact keyword values" do
     @project.update!(keywords: ["Homebrew", "bioinformatics"], score: 5)
     @non_science_project.update!(keywords: ["Homebrew"])
