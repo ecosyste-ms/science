@@ -200,6 +200,42 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
     assert_empty descriptions.call
   end
 
+  test "explicit refresh keeps an unmarked repository description and verifies its README separately" do
+    previous = "AUTHORS: Weather station volunteers and the coastal climate research group."
+    current = "This tool compares historical and current temperatures at coastal weather stations."
+    File.write(File.join(@source, "README.md"), "# Weather\n\n#{current}\n")
+    commit_source
+    revision = git("-C", @source, "rev-parse", "HEAD").strip
+    @project.update!(readme: "# Weather\n\n#{previous}\n", brief: { "dependencies" => [] },
+      repository: @project.repository.merge("description" => previous, "metadata" => { "files" => { "readme" => "README.md" } }))
+    lookup = { "html_url" => @project.url, "description" => nil }
+    [lookup.merge("description" => previous), lookup.except("description"), lookup.merge("html_url" => "https://github.com/test/other")].each do |record|
+      stub_request(:get, @project.repos_api_url).to_return(body: record.to_json)
+      RepositoryScanWorker.new.perform(@project.id, "readme_context")
+      assert_nil @project.reload.repository.dig("metadata", "file_sources")
+    end
+
+    stub_request(:get, @project.repos_api_url).to_return(body: lookup.to_json)
+    RepositoryScanWorker.new.perform(@project.id, "readme_context")
+    session = ActionDispatch::Integration::Session.new(Rails.application)
+    session.get("/api/v1/projects/#{@project.id}/search_context")
+    assert_equal 200, session.response.status
+    claims = session.response.parsed_body.fetch("descriptions")
+    assert_equal %w[repository.description readme.excerpt], claims.pluck("source")
+    assert_equal [previous, current], claims.pluck("value")
+    assert_equal revision, claims.last.fetch("revision")
+    assert_equal Digest::SHA256.file(File.join(@source, "README.md")).hexdigest, claims.last.fetch("sha256")
+    assert_nil @project.reload.brief["derived_repository_description"]
+    assert_no_difference -> { clone_commands.size } do
+      RepositoryScanWorker.new.perform(@project.id, "readme_context")
+    end
+    stub_request(:get, @project.repos_api_url).to_return(body: lookup.merge("description" => previous,
+      "metadata" => { "files" => { "readme" => "README.md" } }).to_json)
+    @project.fetch_repository
+    session.get("/api/v1/projects/#{@project.id}/search_context")
+    assert_equal ["repository.description"], session.response.parsed_body.fetch("descriptions").pluck("source")
+  end
+
   test "scan and paper import workers retain publisher DOI citation evidence and suppress duplicate credit" do
     previous_key = ENV["OPENALEX_API_KEY"]
     ENV["OPENALEX_API_KEY"] = "test-key"

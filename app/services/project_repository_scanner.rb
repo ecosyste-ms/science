@@ -60,7 +60,11 @@ class ProjectRepositoryScanner
     path = @project.readme_file_name
     context = ProjectSearchContext.new(@project)
     return unless @project.catalogued? && !@project.gated? && RepositoryResources.safe_path?(path)
-    return unless context.only_derived_descriptions?(context.descriptions)
+    claims = context.descriptions
+    unless context.allows_readme_excerpt?(claims)
+      matched_description = legacy_readme_description(claims)
+      return unless matched_description
+    end
 
     origin = @project.repository["clone_url"].presence || @project.url
     updated_at = @project.updated_at
@@ -78,10 +82,27 @@ class ProjectRepositoryScanner
         data = @project.repository.deep_dup
         metadata = data.fetch("metadata")
         metadata.fetch("files")["readme"] = file["path"]
-        (metadata["file_sources"] ||= {})["readme"] = RepositoryResources.readme_source(file, commit)
+        source = RepositoryResources.readme_source(file, commit)
+        (metadata["file_sources"] ||= {})["readme"] = source
+        if matched_description && source["excerpt"].present?
+          metadata["readme_matched_description_sha256"] = Digest::SHA256.hexdigest(matched_description)
+        end
         @project.update!(repository: data, readme: file["content"])
       end
     end
+  end
+
+  def legacy_readme_description(claims)
+    return unless claims.one? && claims.first[:source] == "repository.description"
+    return if @project.repository_from_package? || !@project.brief.is_a?(Hash) || !@project.brief.key?("dependencies")
+
+    description = claims.first[:value]
+    return unless description == RepositoryMetadata.new(readme: @project.readme, brief: @project.brief).description(legacy: true)
+
+    record = @project.load_repository
+    return unless record.is_a?(Hash) && record.key?("description") && (record["description"].nil? || record["description"] == "")
+    url = RepositoryUrlNormalizer.normalize(record["html_url"])
+    description if url && url == RepositoryUrlNormalizer.normalize(@project.repository_url)
   end
 
   # Repositories over the disk limit get a Brief-only retry without large files; SWHIDs need every file.

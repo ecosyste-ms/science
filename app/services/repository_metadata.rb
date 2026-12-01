@@ -53,16 +53,17 @@ class RepositoryMetadata
     text.empty? || text.split(%r{\s*(?:/|&|\band\b)\s*}).all? { |part| BOILERPLATE_HEADINGS.include?(part.squish) }
   end
 
-  def description
+  def description(legacy: false)
     structured = strings(frontmatter["description"]).first
     return structured if structured
 
     content = document.dup
     content.css("script, style, pre, table, blockquote, li").remove
+    ignored_label = legacy ? /\Alicense:/i : /\A(?:authors?|license)\s*:/i
     paragraph = content.css("p").find do |node|
       text = node.text.squish
-      text.length >= 40 && node.css("img").empty? &&
-        !text.match?(/\A(?:\[?(?:more information needed|model description)|(?:authors?|license)\s*:)/i)
+      text.length >= 40 && node.css("img").empty? && !text.match?(ignored_label) &&
+        !text.match?(/\A\[?(?:more information needed|model description)/i)
     end
     paragraph&.text&.squish&.truncate(500, separator: " ")
   end

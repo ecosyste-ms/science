@@ -51,20 +51,24 @@ class ProjectSearchContext
       evidence(repository["description"], "repository.description"),
       evidence(codemeta["description"], "codemeta.description")
     ].compact
-    if only_derived_descriptions?(claims) && (excerpt = readme_excerpt(repository))
+    if allows_readme_excerpt?(claims) && (excerpt = readme_excerpt(repository))
       claims << excerpt
     end
     claims
   end
 
-  def only_derived_descriptions?(claims)
+  def allows_readme_excerpt?(claims)
     details = project.repository["metadata"] if project.repository.is_a?(Hash)
     derived = if details.is_a?(Hash) && details["source"] == "packages.ecosyste.ms"
       details["derived_repository_description"]
     elsif project.brief.is_a?(Hash)
       project.brief["derived_repository_description"]
     end
-    claims.all? { |claim| claim[:source] == "repository.description" && claim[:value] == derived }
+    matched_digest = details["readme_matched_description_sha256"] if details.is_a?(Hash)
+    claims.all? do |claim|
+      claim[:source] == "repository.description" &&
+        (claim[:value] == derived || (matched_digest && Digest::SHA256.hexdigest(claim[:value]) == matched_digest))
+    end
   end
 
   def readme_excerpt(repository)

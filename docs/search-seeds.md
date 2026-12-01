@@ -131,7 +131,7 @@ The response includes `project_id`, `repository_url`, `updated_at`, and `last_sy
 - `repository_provenance`: the repository URL and stored `fork`, `source_name`, `mirror_url`, and repository `last_synced_at` claims, each with its source field. Absent fields are omitted; explicit null and false values are retained. Source names belong to the host in `repository_url`.
 - `package_manifests`: selected R `DESCRIPTION` claims grouped by file path, with revision, SHA-256 digest, retrieval time and file URL. Each entry includes sourced `names`, `titles`, `descriptions`, `urls` and `bug_reports` arrays.
 
-`IDS=903979,1382279,1470736 bin/rails search_seeds:refresh_readmes` queues a README refresh for those three projects. Each invocation accepts up to 25 project IDs. The worker checks catalogue eligibility, skips projects with a description or a pinned excerpt, and reads the recorded README path. Subsequent repository scans update the excerpt.
+`IDS=903979,1382279,1470736 bin/rails search_seeds:refresh_readmes` queues a README refresh for those three projects. Each invocation accepts up to 25 project IDs. The worker reads the recorded README path for eligible projects that lack an independent description and a pinned excerpt. For older repository descriptions with no recorded source, it checks whether the previous extractor produces the same text from the saved README and whether the Repos API explicitly reports an empty description for that repository. If both checks succeed, the original description remains alongside the separately sourced excerpt. Subsequent repository scans update the excerpt.
 
 Names, descriptions, and languages are arrays of evidence objects. For example:
 

@@ -237,19 +237,21 @@ module Project::Sync
     "https://repos.ecosyste.ms/hosts/#{repository['host']['name']}/repositories/#{repository['full_name']}"
   end
 
-  def fetch_repository
-    conn = ecosystem_http_client(repos_api_url)
+  def load_repository
+    response = ecosystem_http_client(repos_api_url).get
+    JSON.parse(response.body) if response.success?
+  end
 
-    response = conn.get
-    return unless response.success?
-    data = JSON.parse(response.body)
+  def fetch_repository
+    data = load_repository
+    return unless data.is_a?(Hash)
     # Keep locally collected evidence and the marker for derived names across API refreshes.
     local_metadata = repository["metadata"].slice("derived_name", "derived_name_evidence", "r_package_descriptions") if repository.is_a?(Hash) && repository["metadata"].is_a?(Hash)
-    if local_metadata.present? && data.is_a?(Hash)
+    if local_metadata.present?
       data["metadata"] = (data["metadata"].is_a?(Hash) ? data["metadata"] : {}).merge(local_metadata)
     end
     stored_readme = repository.dig("metadata", "file_sources", "readme") if repository.is_a?(Hash)
-    advertised_path = data.dig("metadata", "files", "readme") if data.is_a?(Hash) && data["metadata"].is_a?(Hash) && data["metadata"]["files"].is_a?(Hash)
+    advertised_path = data.dig("metadata", "files", "readme") if data["metadata"].is_a?(Hash) && data["metadata"]["files"].is_a?(Hash)
     if stored_readme.is_a?(Hash) && stored_readme["excerpt"].present? &&
         RepositoryResources.preferred_readme_paths(advertised_path).include?(stored_readme["path"])
       sources = data["metadata"]["file_sources"] ||= {}
