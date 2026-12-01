@@ -67,12 +67,13 @@ class SearchSeedExport
       end
       write_metadata("common_words_sha256", Digest::SHA256.file(Rails.root.join("config/search_seed_common_words.txt")).hexdigest)
       write_metadata("generic_names_sha256", Digest::SHA256.file(Rails.root.join("config/search_seed_generic_names.txt")).hexdigest)
-      write_metadata("word_sources", SearchSeedWords.new.sources)
+      words = SearchSeedWords.new
+      write_metadata("word_sources", words.sources)
       write_metadata("candidate_count_scope", "exported_projects")
       write_metadata("literal_variants", SearchSeedClues::RULES)
       write_metadata("source_isolation", "repeatable_read, read_only")
       export_projects
-      SearchSeedClues.populate(database)
+      SearchSeedClues.populate(database, words: words)
       @counts = coverage_counts
       write_metadata("counts", @counts)
       write_metadata("completed_at", Time.current.utc.iso8601(6))

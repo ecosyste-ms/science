@@ -11,13 +11,23 @@ class SearchSeedWords
     end
 
     directory = Rails.root.join("config/search_seed_dictionary")
+    @english = File.readlines(dictionary_path(directory), chomp: true).to_set
+    @spanish = {}
+    File.foreach(dictionary_path(directory.join("mcr-es")), chomp: true) do |line|
+      synset, definition, *words = line.split("\t")
+      sense = { synset: synset, definition: definition.presence }.compact
+      words.each { |word| (@spanish[word] ||= []) << sense }
+    end
+  end
+
+  def dictionary_path(directory)
     source = JSON.parse(File.read(directory.join("source.json")))
     dictionary_path = directory.join(source.fetch("file"))
     raise "Dictionary checksum differs from source metadata" unless Digest::SHA256.file(dictionary_path).hexdigest == source.fetch("sha256")
 
-    @dictionary = File.readlines(dictionary_path, chomp: true).to_set
     source["copyright_notice"] = File.read(directory.join(source.fetch("copyright")))
     @sources << source
+    dictionary_path
   end
 
   def reviewed_source(language, id, file)
@@ -30,7 +40,10 @@ class SearchSeedWords
 
   def evidence(value)
     matches = @reviewed[value]&.dup || []
-    matches << { source: "esdb", kind: "dictionary", language: "en" } if @dictionary.include?(value)
+    matches << { source: "esdb", kind: "dictionary", language: "en" } if @english.include?(value)
+    if (senses = @spanish[value])
+      matches << { source: "mcr-es", kind: "dictionary", language: "es", senses: senses }
+    end
     matches
   end
 end

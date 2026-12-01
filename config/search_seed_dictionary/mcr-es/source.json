@@ -1,0 +1,17 @@
+{
+  "id": "mcr-es",
+  "name": "Multilingual Central Repository, Spanish WordNet",
+  "kind": "dictionary",
+  "language": "es",
+  "url": "https://github.com/omwn/omw-data/blob/406bf83b3c507a3d1f26e88252d5d66893fd36bf/wns/mcr/wn-data-spa.tab",
+  "revision": "406bf83b3c507a3d1f26e88252d5d66893fd36bf",
+  "attribution": "Multilingual Central Repository 3.0, Aitor Gonzalez-Agirre, Egoitz Laparra and German Rigau (2012). Distributed by Open Multilingual Wordnet.",
+  "license": "CC-BY-3.0",
+  "license_url": "https://creativecommons.org/licenses/by/3.0/",
+  "extraction": "ruby script/extract_spanish_wordnet.rb wn-data-spa.tab > senses.tsv",
+  "filter": "Keep lowercase, letters-only lemmas in NFC and group them by WordNet synset with the Spanish definition where supplied.",
+  "file": "senses.tsv",
+  "entries": 52967,
+  "sha256": "8925fafd4bb3978a6a4f9b60f0491d06fd9119534e5a3bada0c2ae0823e21ff1",
+  "copyright": "LICENSE.txt"
+}

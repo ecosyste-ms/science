@@ -60,8 +60,7 @@ class SearchSeedClues
     false
   end
 
-  def self.populate(database)
-    words = SearchSeedWords.new
+  def self.populate(database, words: SearchSeedWords.new)
     generic_names = File.readlines(Rails.root.join("config/search_seed_generic_names.txt"), chomp: true).to_set
     clue = database.prepare(<<~SQL)
       INSERT INTO clues (value, case_sensitive, ordinary_word, non_specific_url, generic_name, word_evidence, dotted_number)
