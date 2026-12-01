@@ -10,6 +10,7 @@ class SearchSeedClues
   }.freeze
 
   SHARED_REPOSITORY_HOSTS = %w[github.com gitlab.com bitbucket.org codeberg.org].freeze
+  BROAD_HOMEPAGE_HOSTS = %w[archive.org ncbi.nlm.nih.gov ibm.com].freeze
   HOST_PAGES = {
     "github.com" => %w[about collections enterprise events explore features issues login marketplace orgs pricing search settings sponsors topics trending],
     "gitlab.com" => %w[explore groups users search help dashboard],
@@ -17,9 +18,14 @@ class SearchSeedClues
     "codeberg.org" => %w[explore user org],
   }.freeze
 
-  def self.non_specific_url?(value)
+  def self.non_specific_url?(type, value)
+    return false unless %w[homepage_url repository_url].include?(type)
+
     uri = URI.parse(value)
     host = uri.host.to_s.downcase.delete_prefix("www.")
+    if type == "homepage_url" && BROAD_HOMEPAGE_HOSTS.include?(host)
+      return uri.request_uri == "/" && uri.fragment.nil? && uri.port == uri.default_port
+    end
     return false unless SHARED_REPOSITORY_HOSTS.include?(host)
 
     path = uri.path.split("/").reject(&:empty?)
@@ -78,7 +84,7 @@ class SearchSeedClues
 
         word_evidence = case_sensitive ? [] : words.evidence(literal)
         ordinary_word = word_evidence.any? ? 1 : nil
-        non_specific_url = %w[repository_url homepage_url].include?(type) && non_specific_url?(value) ? 1 : 0
+        non_specific_url = non_specific_url?(type, value) ? 1 : 0
         generic_name = type == "name" && generic_names.include?(literal.delete_suffix(":")) ? 1 : 0
         dotted_number = literal.match?(/\A[0-9]+(?:\.[0-9]+)+\z/) ? 1 : 0
         clue_id = clue.execute(literal, case_sensitive ? 1 : 0, ordinary_word,

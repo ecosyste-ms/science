@@ -235,6 +235,34 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "export marks reviewed institutional homepages while preserving specific URLs and their candidates" do
+    urls = {
+      "http://archive.org" => 1,
+      "http://www.ncbi.nlm.nih.gov/" => 1,
+      "https://www.ibm.com" => 1,
+      "https://www.ibm.com/products/spss-statistics" => 0,
+      "https://archive.org/?item=tool" => 0,
+      "https://project.example/" => 0,
+      "https://archive.org.example/" => 0,
+    }
+    urls.each_key.with_index do |url, i|
+      create(Project, url: "https://github.com/homepages/tool#{i}", science_score: 50, repository: { "homepage" => url })
+    end
+
+    capture_io { Rake::Task["search_seeds:export"].invoke }
+
+    SQLite3::Database.new(ENV.fetch("OUTPUT")) do |db|
+      urls.each do |url, flag|
+        assert_equal [[url.sub(%r{\Ahttps?://}, ""), 1, flag, flag]], db.execute(<<~SQL, url), url
+          SELECT c.value, c.case_sensitive, c.non_specific_url, c.ambiguous
+          FROM clues c JOIN clue_seeds cs ON cs.clue_id = c.id JOIN seeds s ON s.id = cs.seed_id
+          JOIN clue_candidates cc ON cc.clue_id = c.id AND cc.project_id = s.project_id
+          WHERE s.source = 'repository.homepage' AND s.value = ?
+        SQL
+      end
+    end
+  end
+
   test "GitHub case normalization preserves other URL distinctions" do
     urls = {
       'https://www.github.com/Clues/MixedTool' => ['www.github.com/clues/mixedtool', 0],
