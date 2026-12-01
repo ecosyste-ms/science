@@ -248,6 +248,10 @@ module Project::Sync
     if local_metadata.present? && data.is_a?(Hash)
       data["metadata"] = (data["metadata"].is_a?(Hash) ? data["metadata"] : {}).merge(local_metadata)
     end
+    stored_readme = repository.dig("metadata", "file_sources", "readme") if repository.is_a?(Hash)
+    if stored_readme.is_a?(Hash) && stored_readme["excerpt"].present? && stored_readme["path"] == data.dig("metadata", "files", "readme")
+      (data["metadata"]["file_sources"] ||= {})["readme"] ||= stored_readme
+    end
     self.repository = data
     self.save
   rescue => e
@@ -788,11 +792,13 @@ module Project::Sync
 
     data = RepositoryBriefScan.call(checkout)
     previous_brief_dependencies = brief.is_a?(Hash) ? brief['dependencies'] : nil
-    self.brief = data
     unless repository_from_package?
       extracted = RepositoryMetadata.new(readme: readme, brief: data).attributes.except("name")
+      derived = repository["description"].blank? || repository["description"] == brief&.[]("derived_repository_description")
       self.repository = extracted.merge(repository.reject { |_, value| value.blank? })
+      data["derived_repository_description"] = repository["description"] if derived && repository["description"].present?
     end
+    self.brief = data
     if previous_brief_dependencies != data['dependencies']
       self.dependencies_indexed_at = nil
       self.dependencies_index_error = nil

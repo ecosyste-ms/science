@@ -62,7 +62,7 @@ class RepositoryMetadata
     paragraph = content.css("p").find do |node|
       text = node.text.squish
       text.length >= 40 && node.css("img").empty? &&
-        !text.match?(/\A(?:\[?(?:more information needed|model description)|license:)/i)
+        !text.match?(/\A(?:\[?(?:more information needed|model description)|(?:authors?|license)\s*:)/i)
     end
     paragraph&.text&.squish&.truncate(500, separator: " ")
   end

@@ -1,4 +1,12 @@
 namespace :search_seeds do
+  desc "Refresh README search context for up to 25 projects (IDS=id,id)"
+  task refresh_readmes: :environment do
+    ids = ENV.fetch("IDS", "").split(",", -1)
+    raise ArgumentError, "Provide 1 to 25 positive project IDs" unless ids.size.between?(1, 25) && ids.all? { |id| id.match?(/\A[1-9]\d*\z/) }
+
+    ids.map(&:to_i).uniq.each { |id| RepositoryScanWorker.perform_async(id, "readme_context") }
+  end
+
   desc "Index software names and identifiers for web search and API lookup (optional: LIMIT=n AFTER_ID=n)"
   task index: :environment do
     after_id = Integer(ENV.fetch("AFTER_ID", "0"), 10)

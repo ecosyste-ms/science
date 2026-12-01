@@ -30,12 +30,7 @@ class ProjectRepositoryScanner
         end
         if @project.brief.is_a?(Hash) && !@project.brief.key?("error") && !@project.brief.key?("last_error")
           @revision ||= RepositoryCommand.new.run(["git", "-C", checkout, "rev-parse", "HEAD"]).strip
-          @files = RepositoryResources.paths(@project.brief).map do |path|
-            base = @project.repository["html_url"].presence || @project.url
-            action = @project.repository_from_package? ? "resolve" : "blob"
-            url = "#{base}/#{action}/#{@revision}/#{ERB::Util.url_encode(path).gsub('%2F', '/')}"
-            RepositoryResources.read(checkout, path, url: url)
-          end
+          @files = RepositoryResources.paths(@project.brief).map { |path| read_file(checkout, path, @revision) }
           RepositoryResources.store(@project, files, revision: @revision)
           if @project.repository_from_package?
             source = PackageRepository.new(@project)
@@ -50,6 +45,41 @@ class ProjectRepositoryScanner
       end
       if !swhid_due && !partial && scientific? && @project.swhid_scan_due?
         @project.fetch_swhids(checkout: checkout, origin: origin, clone_command: clone_command)
+      end
+    end
+  end
+
+  def read_file(checkout, path, revision)
+    base = @project.repository["html_url"].presence || @project.url
+    action = @project.repository_from_package? ? "resolve" : "blob"
+    url = "#{base}/#{action}/#{revision}/#{ERB::Util.url_encode(path).gsub('%2F', '/')}"
+    RepositoryResources.read(checkout, path, url: url)
+  end
+
+  def refresh_readme
+    path = @project.readme_file_name
+    context = ProjectSearchContext.new(@project)
+    return unless @project.catalogued? && !@project.gated? && RepositoryResources.safe_path?(path)
+    return unless context.only_derived_descriptions?(context.descriptions)
+
+    origin = @project.repository["clone_url"].presence || @project.url
+    updated_at = @project.updated_at
+    revision = @revision || @project.brief&.[]("revision")
+    return if @project.repository_from_package? && revision.blank?
+    RepositoryCheckout.new(origin, revision: revision, skip_lfs: true, partial: true).open do |checkout|
+      commit = revision || RepositoryCommand.new.run(["git", "-C", checkout, "rev-parse", "HEAD"]).strip
+      file = RepositoryResources.preferred_readme_paths(path).lazy.map { |name| read_file(checkout, name, commit) }
+        .find { |item| item["status"] == "ok" }
+      next unless file
+
+      @project.with_lock do
+        next unless @project.updated_at == updated_at
+
+        data = @project.repository.deep_dup
+        metadata = data.fetch("metadata")
+        metadata.fetch("files")["readme"] = file["path"]
+        (metadata["file_sources"] ||= {})["readme"] = RepositoryResources.readme_source(file, commit)
+        @project.update!(repository: data, readme: file["content"])
       end
     end
   end

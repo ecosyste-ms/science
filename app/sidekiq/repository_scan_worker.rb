@@ -21,6 +21,8 @@ class RepositoryScanWorker
         project.reload
         if version_rescan
           return unless BriefRescanEnqueuer.new.eligible?(project)
+        elsif rescan == "readme_context"
+          return ProjectRepositoryScanner.new(project).refresh_readme
         elsif rescan
           return unless project.science_score && project.science_score < Project::SCIENCE_SCORE_THRESHOLD
           return unless Project.visible.exists?(project.id) && project.confirmed_external_identifier?

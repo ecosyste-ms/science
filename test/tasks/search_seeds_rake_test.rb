@@ -23,6 +23,18 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     FileUtils.remove_entry(@directory)
   end
 
+  test "README refresh rejects oversized batches before queuing jobs" do
+    original = ENV["IDS"]
+    task = Rake::Task["search_seeds:refresh_readmes"]
+    ENV["IDS"] = (1..26).to_a.join(",")
+    RepositoryScanWorker.expects(:perform_async).never
+    task.reenable
+    assert_raises(ArgumentError) { task.invoke }
+  ensure
+    ENV["IDS"] = original
+    task.reenable
+  end
+
   test "rake task writes queryable identities, provenance, coverage and snapshot metadata" do
     project = create(Project,
       url: "https://github.com/export/climate", name: "Climate's Tools\nLab", science_score: 50,

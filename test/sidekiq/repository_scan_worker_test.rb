@@ -154,6 +154,42 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
       "-c", "commit.gpgsign=false", "commit", "-m", "Update repository input")
   end
 
+  test "bounded README refresh pins cached descriptions without rescoring the project" do
+    prose = "This software measures changes in sample composition across multiple datasets."
+    content = "# Sample tool\n\nAUTHORS: An introductory author list long enough to be picked as a description.\n\n## Description\n\n#{prose}\n"
+    File.write(File.join(@source, "README.md"), content)
+    commit_source
+    revision = git("-C", @source, "rev-parse", "HEAD").strip
+    @project.update!(readme: "An old unversioned README", repository: @project.repository.merge(
+      "metadata" => { "files" => { "readme" => "README.md" } }))
+    session = ActionDispatch::Integration::Session.new(Rails.application)
+    descriptions = lambda do
+      session.get("/api/v1/projects/#{@project.id}/search_context")
+      assert_equal 200, session.response.status
+      session.response.parsed_body.fetch("descriptions")
+    end
+    assert_empty descriptions.call
+
+    RepositoryScanWorker.new.perform(@project.id, "readme_context")
+    expected = { "value" => prose, "source" => "readme.excerpt", "path" => "README.md", "revision" => revision,
+      "url" => "#{@project.url}/blob/#{revision}/README.md", "sha256" => Digest::SHA256.hexdigest(content) }
+    assert_equal [expected], descriptions.call
+    assert_equal 50, @project.reload.science_score
+    assert_nil @project.brief
+
+    stub_request(:get, @project.repos_api_url).to_return(body: { "clone_url" => @source,
+      "metadata" => { "files" => { "readme" => "README.md" } } }.to_json)
+    @project.fetch_repository
+    assert_equal [expected], descriptions.call
+    @project.update!(description: "Project description")
+    assert_equal ["project.description"], descriptions.call.pluck("source")
+    @project.update!(description: nil, brief: { "revision" => "b" * 40 })
+    assert_empty descriptions.call
+    @project.update!(brief: nil, repository: @project.repository.deep_merge("metadata" => { "files" => { "readme" => "missing.md" } }))
+    RepositoryScanWorker.new.perform(@project.id, "readme_context")
+    assert_empty descriptions.call
+  end
+
   test "scan and paper import workers retain publisher DOI citation evidence and suppress duplicate credit" do
     previous_key = ENV["OPENALEX_API_KEY"]
     ENV["OPENALEX_API_KEY"] = "test-key"
@@ -248,6 +284,12 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
     assert_equal Digest::SHA256.hexdigest(content), source.fetch("sha256")
     assert @project.science_score_breakdown.dig("breakdown", "has_publication_identifier", "present")
     assert_operator @project.science_score, :>=, Project::SCIENCE_SCORE_THRESHOLD
+    session = ActionDispatch::Integration::Session.new(Rails.application)
+    session.get("/api/v1/projects/#{@project.id}/search_context")
+    claims = session.response.parsed_body.fetch("descriptions")
+    assert_equal %w[repository.description readme.excerpt], claims.pluck("source")
+    assert_operator claims.last.fetch("value").length, :<=, 500
+    assert_includes claims.last.fetch("value"), "Methods and inputs."
   end
 
   test "repository scans retain an HTML README when no Markdown sibling exists" do

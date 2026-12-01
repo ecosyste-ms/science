@@ -11,13 +11,16 @@ class RepositoryResources
     metadata = repository["metadata"] ||= {}
     stored_paths = metadata.fetch("files", {}).dup
     sources = metadata.fetch("file_sources", {}).dup
+    sources["readme"] = sources["readme"].except("excerpt") if sources["readme"].is_a?(Hash)
     { "readme" => :readme, "citation" => :citation_file, "codemeta" => :codemeta, "zenodo" => :zenodo }.each do |key, attribute|
       file = by_path[paths[key]]
       next if paths[key] && file&.dig("status") != "ok"
 
       attributes[attribute] = file&.fetch("content", nil)
       stored_paths[key] = paths[key]
-      sources[key] = file&.except("content")&.merge("revision" => revision)
+      sources[key] = if file
+        key == "readme" ? readme_source(file, revision) : file.except("content").merge("revision" => revision)
+      end
     end
     metadata["files"] = stored_paths.compact
     metadata["file_sources"] = sources.compact
@@ -37,6 +40,11 @@ class RepositoryResources
     project.update!(**attributes, repository: repository,
       brief: project.brief.merge("revision" => revision, "scanned_at" => Time.current.iso8601,
         "collected_files" => files.map { |file| file.except("content") }))
+  end
+
+  def self.readme_source(file, revision)
+    excerpt = RepositoryMetadata.new(readme: file["content"], brief: nil).description
+    file.except("content").merge("revision" => revision, "excerpt" => excerpt&.truncate(500, separator: " ")).compact
   end
 
   def self.safe_path?(path)

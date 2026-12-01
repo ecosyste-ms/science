@@ -27,11 +27,7 @@ class ProjectSearchContext
       last_synced_at: project.last_synced_at,
       repository_provenance: repository_provenance(repository),
       package_manifests: package_manifests(repository),
-      descriptions: [
-        evidence(project[:description], "project.description"),
-        evidence(repository["description"], "repository.description"),
-        evidence(codemeta["description"], "codemeta.description"),
-      ].compact,
+      descriptions: descriptions(codemeta),
       languages: [
         evidence(repository["language"], "repository.language"),
         *language_evidence(brief["languages"], "brief.languages"),
@@ -46,6 +42,45 @@ class ProjectSearchContext
   def evidence(value, source)
     value = metadata.text(value)
     { value: value, source: source } if value
+  end
+
+  def descriptions(codemeta = metadata.json_document(:codemeta))
+    repository = project.repository.is_a?(Hash) ? project.repository : {}
+    claims = [
+      evidence(project[:description], "project.description"),
+      evidence(repository["description"], "repository.description"),
+      evidence(codemeta["description"], "codemeta.description")
+    ].compact
+    if only_derived_descriptions?(claims) && (excerpt = readme_excerpt(repository))
+      claims << excerpt
+    end
+    claims
+  end
+
+  def only_derived_descriptions?(claims)
+    derived = project.brief["derived_repository_description"] if project.brief.is_a?(Hash)
+    claims.all? { |claim| claim[:source] == "repository.description" && claim[:value] == derived }
+  end
+
+  def readme_excerpt(repository)
+    return if repository["gated"].present?
+
+    details = repository["metadata"]
+    return unless details.is_a?(Hash) && details["file_sources"].is_a?(Hash) && details["files"].is_a?(Hash)
+
+    file = details["file_sources"]["readme"]
+    return unless file.is_a?(Hash) && file["status"] == "ok" && file["excerpt"].is_a?(String) && file["excerpt"].present?
+    return unless file["path"] == details["files"]["readme"] && RepositoryResources.safe_path?(file["path"])
+    scanned_revision = if details["source"] == "packages.ecosyste.ms"
+      details["revision"]
+    elsif project.brief.is_a?(Hash)
+      project.brief["revision"]
+    end
+    return if scanned_revision.present? && file["revision"] != scanned_revision
+    return unless file["revision"].to_s.match?(/\A[0-9a-f]{40}\z/) && file["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/) &&
+      file["url"].to_s.include?("/#{file['revision']}/")
+
+    file.slice("url", "path", "revision", "sha256").merge(value: file["excerpt"], source: "readme.excerpt")
   end
 
   def repository_provenance(repository)
