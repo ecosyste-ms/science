@@ -80,7 +80,7 @@ class SearchSeedClues
         word_evidence = case_sensitive ? [] : words.evidence(literal)
         ordinary_word = word_evidence.any? ? 1 : nil
         non_specific_url = %w[repository_url homepage_url].include?(type) && non_specific_url?(value) ? 1 : 0
-        generic_name = type == "name" && generic_names.include?(literal) ? 1 : 0
+        generic_name = type == "name" && generic_names.include?(literal.delete_suffix(":")) ? 1 : 0
         dotted_number = literal.match?(/\A[0-9]+(?:\.[0-9]+)+\z/) ? 1 : 0
         clue_id = clue.execute(literal, case_sensitive ? 1 : 0, ordinary_word,
           non_specific_url, generic_name, JSON.generate(word_evidence), dotted_number).next.first

@@ -11,12 +11,14 @@ contact
 content
 contents
 contributing
+data curation
 dependencies
 description
 documentation
 environment
 examples
 faq
+figure 1
 getting started
 gis
 hcp
@@ -39,14 +41,18 @@ notes
 notice
 overview
 prerequisites
+proposed method
 quick start
 quickstart
 readme
 requirements
+see also
 setup
 summary
+supporting information
 synopsis
 table of contents
+the framework
 toc
 updates
 usage
