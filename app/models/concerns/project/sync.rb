@@ -249,12 +249,14 @@ module Project::Sync
       data["metadata"] = (data["metadata"].is_a?(Hash) ? data["metadata"] : {}).merge(local_metadata)
     end
     stored_readme = repository.dig("metadata", "file_sources", "readme") if repository.is_a?(Hash)
+    advertised_path = data.dig("metadata", "files", "readme") if data.is_a?(Hash) && data["metadata"].is_a?(Hash) && data["metadata"]["files"].is_a?(Hash)
     if stored_readme.is_a?(Hash) && stored_readme["excerpt"].present? &&
-        RepositoryResources.preferred_readme_paths(data.dig("metadata", "files", "readme")).include?(stored_readme["path"])
+        RepositoryResources.preferred_readme_paths(advertised_path).include?(stored_readme["path"])
       sources = data["metadata"]["file_sources"] ||= {}
       unless sources["readme"]
         data["metadata"]["files"]["readme"] = stored_readme["path"]
-        sources["readme"] = stored_readme
+        sources["readme"] = stored_readme.except("advertised_path")
+        sources["readme"]["advertised_path"] = advertised_path if advertised_path != stored_readme["path"]
       end
     end
     self.repository = data
@@ -522,6 +524,10 @@ module Project::Sync
   def readme_file_names
     detected = readme_file_name
     return %w[README.md README.rst README readme.md] if detected.blank?
+
+    advertised = repository.dig("metadata", "file_sources", "readme", "advertised_path")
+    candidates = RepositoryResources.preferred_readme_paths(advertised)
+    return candidates if candidates.include?(detected)
 
     RepositoryResources.preferred_readme_paths(detected)
   end

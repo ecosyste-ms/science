@@ -188,7 +188,14 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
     assert_equal ["project.description"], descriptions.call.pluck("source")
     @project.update!(description: nil, brief: { "revision" => "b" * 40 })
     assert_empty descriptions.call
-    @project.update!(brief: nil, repository: @project.repository.deep_merge("metadata" => { "files" => { "readme" => "missing.md" } }))
+    @project.update!(brief: nil)
+    @project.stubs(:load_readme).with("README.md").returns(nil)
+    @project.stubs(:load_readme_fallback).with("README.md").returns(nil)
+    @project.stubs(:load_readme).with("README.html").returns("<p>The remaining HTML README</p>")
+    @project.fetch_readme
+    assert_equal "README.html", @project.reload.readme_file_name
+    assert_empty descriptions.call
+    @project.update!(repository: @project.repository.deep_merge("metadata" => { "files" => { "readme" => "missing.md" } }))
     RepositoryScanWorker.new.perform(@project.id, "readme_context")
     assert_empty descriptions.call
   end
