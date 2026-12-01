@@ -178,8 +178,11 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
     assert_nil @project.brief
 
     stub_request(:get, @project.repos_api_url).to_return(body: { "clone_url" => @source,
-      "metadata" => { "files" => { "readme" => "README.md" } } }.to_json)
+      "metadata" => { "files" => { "readme" => "README.html" } } }.to_json)
     @project.fetch_repository
+    @project.stubs(:load_readme).with("README.md").returns(content)
+    @project.fetch_readme
+    assert_equal "README.md", @project.reload.readme_file_name
     assert_equal [expected], descriptions.call
     @project.update!(description: "Project description")
     assert_equal ["project.description"], descriptions.call.pluck("source")

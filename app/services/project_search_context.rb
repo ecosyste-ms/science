@@ -58,7 +58,12 @@ class ProjectSearchContext
   end
 
   def only_derived_descriptions?(claims)
-    derived = project.brief["derived_repository_description"] if project.brief.is_a?(Hash)
+    details = project.repository["metadata"] if project.repository.is_a?(Hash)
+    derived = if details.is_a?(Hash) && details["source"] == "packages.ecosyste.ms"
+      details["derived_repository_description"]
+    elsif project.brief.is_a?(Hash)
+      project.brief["derived_repository_description"]
+    end
     claims.all? { |claim| claim[:source] == "repository.description" && claim[:value] == derived }
   end
 

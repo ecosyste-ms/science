@@ -249,8 +249,13 @@ module Project::Sync
       data["metadata"] = (data["metadata"].is_a?(Hash) ? data["metadata"] : {}).merge(local_metadata)
     end
     stored_readme = repository.dig("metadata", "file_sources", "readme") if repository.is_a?(Hash)
-    if stored_readme.is_a?(Hash) && stored_readme["excerpt"].present? && stored_readme["path"] == data.dig("metadata", "files", "readme")
-      (data["metadata"]["file_sources"] ||= {})["readme"] ||= stored_readme
+    if stored_readme.is_a?(Hash) && stored_readme["excerpt"].present? &&
+        RepositoryResources.preferred_readme_paths(data.dig("metadata", "files", "readme")).include?(stored_readme["path"])
+      sources = data["metadata"]["file_sources"] ||= {}
+      unless sources["readme"]
+        data["metadata"]["files"]["readme"] = stored_readme["path"]
+        sources["readme"] = stored_readme
+      end
     end
     self.repository = data
     self.save

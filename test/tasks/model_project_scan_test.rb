@@ -180,6 +180,9 @@ class ModelProjectScanTest < ActiveSupport::TestCase
     assert_equal "Research encoder", project.to_s
     assert_equal 'readme.frontmatter.model_name', project.repository.dig('metadata', 'derived_name_evidence', 'source')
     assert_equal "An encoder for comparing scientific abstracts across multiple languages.", project.description
+    claims = ProjectSearchContext.new(project).descriptions
+    assert_equal %w[repository.description readme.excerpt], claims.pluck(:source)
+    assert_equal @revision, claims.last.fetch("revision")
     assert_equal "Python", project.language
     assert_equal "mit", project.repository_license
     assert_equal ["research", "embeddings"], project.keywords
@@ -194,6 +197,11 @@ class ModelProjectScanTest < ActiveSupport::TestCase
     SyncProjectWorker.new.perform(project.id)
     assert_equal "Curated name", project.reload.to_s
     assert_equal "Curated description", project.description
+    assert_equal %w[project.description repository.description], ProjectSearchContext.new(project).descriptions.pluck(:source)
+    project.update!(description: nil)
+    @package.update!(metadata: @package.metadata.merge("description" => claims.first.fetch(:value)))
+    SyncProjectWorker.new.perform(project.id)
+    assert_equal ["repository.description"], ProjectSearchContext.new(project.reload).descriptions.pluck(:source)
     assert_in_delta Math.log(100), project.score
     assert_not_requested :any, /.*/
   end
