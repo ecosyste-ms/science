@@ -65,7 +65,7 @@ jobs:
           TOOL_VERSION: 0.1.0
           TOOL_SHA256: 6573c1aced9872cd89a3b95fa54cd573d3e11295b6481ead54f1c38e35eb1a93
         run: |
-          curl -fsSL --output swhid.tar.gz "https://github.com/andrew/swhid-go/releases/download/v${TOOL_VERSION}/swhid_${TOOL_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --output swhid.tar.gz "https://github.com/git-pkgs/swhid-go/releases/download/v${TOOL_VERSION}/swhid_${TOOL_VERSION}_linux_amd64.tar.gz"
           echo "${TOOL_SHA256}  swhid.tar.gz" | sha256sum --check
           sudo tar -xz -f swhid.tar.gz -C /usr/local/bin swhid
           swhid --version
