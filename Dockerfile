@@ -61,7 +61,7 @@ RUN ARCH=$(uname -m | sed 's/aarch64/arm64/') \
 
 ARG SWHID_VERSION=0.1.0
 RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
- && wget -qO- "https://github.com/andrew/swhid-go/releases/download/v${SWHID_VERSION}/swhid_${SWHID_VERSION}_linux_${ARCH}.tar.gz" \
+ && wget -qO- "https://github.com/git-pkgs/swhid-go/releases/download/v${SWHID_VERSION}/swhid_${SWHID_VERSION}_linux_${ARCH}.tar.gz" \
     | tar -xz -C /usr/local/bin swhid \
  && swhid --version
 
