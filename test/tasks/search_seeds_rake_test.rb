@@ -303,7 +303,8 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
 
   test "Parquet flags ordinary words with evidence for each reviewed language" do
     ENV["OUTPUT"] = File.join(@directory, "parquet")
-    create(Project, url: "https://github.com/ryanxhr/por", name: "Por", science_score: 50)
+    project = create(Project, url: "https://github.com/ryanxhr/por", name: "Por", science_score: 50,
+      codemeta: { "alternateName" => ["A\u0301RBOL", "Cable", "目录"] }.to_json)
     create(Project, url: "https://github.com/dvdscripter/ini", name: "INI", science_score: 50)
     capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
 
@@ -313,7 +314,7 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     { "por" => %w[es pt], "ini" => %w[id] }.each do |word, languages|
       clue = clues.fetch(word)
       assert_equal [1, 1], clue.values_at("ordinary_word", "ambiguous"), word
-      evidence = JSON.parse(clue.fetch("word_evidence"))
+      evidence = JSON.parse(clue.fetch("word_evidence")).select { |item| item["kind"] == "reviewed_list" }
       assert_equal languages, evidence.pluck("language").sort
       evidence.each do |item|
         source = sources.fetch(item.fetch("source"))
@@ -321,6 +322,17 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
         assert_equal Digest::SHA256.file(Rails.root.join(source.fetch("file"))).hexdigest, source.fetch("sha256")
       end
     end
+    dictionaries = sources.values.select { |source| source["kind"] == "dictionary" }
+    assert_equal %w[en es], dictionaries.pluck("language").sort
+    assert_equal %w[en es], JSON.parse(clues.fetch("cable").fetch("word_evidence"))
+      .select { |item| item["kind"] == "dictionary" }.pluck("language").sort
+    tree = clues.fetch("árbol")
+    assert_equal [1, 1], tree.values_at("ordinary_word", "ambiguous")
+    match = JSON.parse(tree.fetch("word_evidence")).find { |item| item["source"] == "mcr-es" }
+    assert match.fetch("senses").any? { |sense| sense["definition"].to_s.include?("planta") && sense["synset"].present? }
+    assert_empty JSON.parse(clues.fetch("目录").fetch("word_evidence"))
+    candidates = Parquet.each_row(File.join(directory, "candidates.parquet"))
+    assert candidates.any? { |candidate| candidate["clue_id"] == tree["id"] && candidate["project_id"] == project.id }
     assert_equal 0, clues.fetch("github.com/dvdscripter/ini").fetch("ambiguous")
   end
 
