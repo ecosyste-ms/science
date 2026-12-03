@@ -1809,7 +1809,20 @@ components:
         descriptions:
           type: array
           items:
-            $ref: "#/components/schemas/ContextEvidence"
+            allOf:
+              - $ref: "#/components/schemas/ContextEvidence"
+              - type: object
+                description: README excerpts include the source file and its commit.
+                properties:
+                  path:
+                    type: string
+                  revision:
+                    type: string
+                  sha256:
+                    type: string
+                  url:
+                    type: string
+                    format: uri
         languages:
           type: array
           items:

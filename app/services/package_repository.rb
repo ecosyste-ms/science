@@ -74,9 +74,11 @@ class PackageRepository
       "owner" => parsed.namespace, "default_branch" => "main",
       "host" => { "name" => "HuggingFace.co", "url" => "https://huggingface.co", "kind" => "git" })
     repository.merge!(metadata.attributes)
+    declared_description = strings.call(data["description"]).first || strings.call(card["description"]).first
+    readme_description = repository["description"] unless declared_description
     repository.merge!(
       "name" => display_name || metadata.name,
-      "description" => strings.call(data["description"]).first || strings.call(card["description"]).first || metadata.description,
+      "description" => declared_description || readme_description,
       "topics" => strings.call(data["keywords_array"]) | strings.call(data["keywords"]) | strings.call(card["tags"]),
       "license" => strings.call(card["license"]).presence&.join(", ") ||
         strings.call(data["normalized_licenses"]).presence&.join(", ") ||
@@ -93,7 +95,8 @@ class PackageRepository
     }.reject { |_, value| value.empty? }
     repository["metadata"] = (repository["metadata"] || {}).merge("model_package_purl" => package.purl,
       "source" => "packages.ecosyste.ms", "revision" => data["latest_release_number"],
-      "details" => details, "repository_name_evidence" => name_evidence&.stringify_keys)
+      "details" => details, "repository_name_evidence" => name_evidence&.stringify_keys,
+      "derived_repository_description" => readme_description)
     displayed_package = data.merge("name" => package.name, "purl" => package.purl, "registry_url" => data["registry_url"].presence || url,
       "registry" => { "name" => package.package_registry.name, "url" => package.package_registry.url },
       "maintainers" => Array(data["maintainers"]), "advisories" => Array(data["advisories"]),
