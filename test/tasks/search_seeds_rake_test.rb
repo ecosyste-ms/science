@@ -312,6 +312,35 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     assert_equal 0, clues.fetch("github.com/dvdscripter/ini").fetch("ambiguous")
   end
 
+  test "export marks reviewed phrases and colon headings while preserving the original name seeds" do
+    project = create(Project, url: "https://github.com/clues/eacirc", name: "The Framework", science_score: 50,
+      citation_file: <<~CFF,
+        cff-version: 1.2.0
+        title: Data curation
+        message: Please cite this software.
+        authors:
+          - name: Data Curation Team
+      CFF
+      codemeta: { "alternateName" => ["Figure 1:", "Methods:", "Methods::", "C++"] }.to_json)
+
+    capture_io { Rake::Task["search_seeds:export"].invoke }
+
+    SQLite3::Database.new(ENV.fetch("OUTPUT")) do |db|
+      rows = db.execute(<<~SQL, project.id)
+        SELECT s.value, s.source, c.value, c.generic_name, c.ambiguous
+        FROM clues c JOIN clue_seeds cs ON cs.clue_id = c.id JOIN seeds s ON s.id = cs.seed_id
+        JOIN clue_candidates cc ON cc.clue_id = c.id AND cc.project_id = s.project_id
+        WHERE s.project_id = ? AND s.type = 'name'
+      SQL
+      assert_includes rows, ["The Framework", "project.name", "the framework", 1, 1]
+      assert_includes rows, ["Data curation", "citation_cff.title", "data curation", 1, 1]
+      assert_includes rows, ["Figure 1:", "codemeta.alternateName", "figure 1:", 1, 1]
+      assert_includes rows, ["Methods:", "codemeta.alternateName", "methods:", 1, 1]
+      assert_includes rows, ["Methods::", "codemeta.alternateName", "methods::", 0, 0]
+      assert_includes rows, ["C++", "codemeta.alternateName", "c++", 0, 0]
+    end
+  end
+
   test "export flags scientific words calendar names and reviewed acronyms while retaining evidence" do
     project = create(Project, url: "https://github.com/clues/qgis", name: "QGIS", science_score: 50,
       codemeta: { "alternateName" => %w[substrate outlier metrics plasticity December Monday HCP ALS TensorFlow ClueTestName] }.to_json)
