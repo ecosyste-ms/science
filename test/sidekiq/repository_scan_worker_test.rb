@@ -46,6 +46,7 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
     @project.reload
     assert @project.brief.fetch("dependencies").any? { |dependency| dependency["purl"] == "pkg:pypi/numpy" }
     assert_equal "success", @project.swhids["status"]
+    assert_equal "sha1", @project.swhids["object_format"]
     assert_equal "swh:1:rev:#{@commit}", @project.swhids.dig("revision", "swhid")
     assert_equal @commit, @project.swhids.fetch("commit")
     assert @project.swhids.dig("metadata", "codemeta", "content_swhid")
@@ -627,6 +628,52 @@ class RepositoryScanWorkerTest < ActiveSupport::TestCase
     assert @project.science_score_breakdown.dig(:breakdown, :has_citation_file, :present)
     assert_equal 1.0, @project.science_score_breakdown.dig(:breakdown, :has_citation_file, :strength)
     assert_operator @project.science_score, :>=, 36.0
+  end
+
+  test "a SHA-256 checkout records unsupported SWHIDs while Brief collects citations" do
+    submodule = File.join(@directory, "submodule")
+    git("init", "--object-format=sha256", submodule)
+    File.write(File.join(submodule, "data.txt"), "submodule data\n")
+    git("-C", submodule, "add", ".")
+    git("-C", submodule, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+      "-c", "commit.gpgsign=false", "commit", "-m", "Submodule input")
+
+    sha256_source = File.join(@directory, "sha256 source")
+    git("init", "--object-format=sha256", sha256_source)
+    content = "cff-version: 1.2.0\nmessage: Please cite this software\ntitle: Research software\n"
+    readme = "# Research software\n\nA tool for reproducible analysis.\n"
+    File.write(File.join(sha256_source, "CITATION.cff"), content)
+    File.write(File.join(sha256_source, "README.md"), readme)
+    File.write(File.join(sha256_source, "requirements.txt"), "numpy==2.0.0\n")
+    git("-C", sha256_source, "add", ".")
+    git("-C", sha256_source, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+      "-c", "commit.gpgsign=false", "commit", "-m", "Repository input")
+    git("-C", sha256_source, "-c", "protocol.file.allow=always", "submodule", "add", submodule, "vendor/submodule")
+    git("-C", sha256_source, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+      "-c", "commit.gpgsign=false", "commit", "-m", "Add submodule")
+    commit = git("-C", sha256_source, "rev-parse", "HEAD").strip
+    assert_equal 64, commit.length
+    @project.update!(repository: { "clone_url" => sha256_source,
+      "metadata" => { "files" => { "citation" => "CITATION.cff" } } })
+    File.write(@trace, "")
+
+    RepositoryScanWorker.new.perform(@project.id)
+
+    @project.reload
+    assert_equal "unsupported", @project.swhids["status"]
+    assert_equal "unsupported_object_format", @project.swhids["reason"]
+    assert_equal "sha256", @project.swhids["object_format"]
+    assert_equal commit, @project.swhids["commit"]
+    assert_nil @project.swhids["revision"]
+    assert_nil @project.swhids["directory"]
+    assert_nil @project.swhids["metadata"]
+    assert_not_includes @project.swhids.to_json, "swh:1:"
+    assert_not @project.swhid_scan_due?
+    assert_equal content, @project.citation_file
+    assert_equal readme, @project.readme
+    assert @project.brief.key?("dependencies")
+    assert_equal 1, clone_commands.size
+    assert_empty CheckSwhidBatchWorker.jobs
   end
 
   test "a zero-score Wikidata match is queued scanned and scored through one checkout" do

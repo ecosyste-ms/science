@@ -8,6 +8,8 @@
 
   <% if data["status"] == "error" %>
     <p class="alert alert-warning">SWHID calculation did not complete.</p>
+  <% elsif data["status"] == "unsupported" %>
+    <p class="alert alert-info">SWHID v1 does not support the <%= data["object_format"] %> Git object format.</p>
   <% end %>
 
   <div class="card border-0 shadow-sm">
