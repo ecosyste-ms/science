@@ -12,29 +12,33 @@ class ExternalRepositoryDiscovery
   def run(limit: 100)
     raise ArgumentError, "limit must be between 1 and 100" unless limit.is_a?(Integer) && limit.between?(1, 100)
     results = { processed: 0, failed: 0, sources: {} }
-    ids = self.class.due.limit(limit).pluck(:id)
-    ids.each do |id|
-      result = nil
-      source = nil
-      ExternalSoftwareRecord.transaction do
-        record = self.class.due.where(id: id).lock("FOR UPDATE SKIP LOCKED").first
-        next unless record
-        source = record.source
-        result = discover(record)
+    batch = self.class.due.limit(limit).pluck(:id, :source, :updated_at)
+    batch.each do |id, source, updated_at|
+      pending = self.class.due.reorder(nil).where(id: id, updated_at: updated_at)
+      homepage = nil
+      if source == "biotools"
+        metadata = pending.pick(:metadata)
+        next unless metadata
+        homepage = BiotoolsRepositoryHomepage.from(metadata)
+      end
+      resolved = homepage&.resolve
+      result = ExternalSoftwareRecord.transaction do
+        record = pending.lock("FOR UPDATE SKIP LOCKED").first
+        discover(record, homepage: homepage, resolved: resolved) if record
       end
       next unless result
       results[:processed] += 1
       counts = results[:sources][source] ||= Hash.new(0)
       result.fetch("repositories").each { |candidate| counts[candidate.fetch("status")] += 1 }
     rescue StandardError => error
-      ExternalSoftwareRecord.where(id: id).update_all(next_discovery_at: 1.hour.from_now,
-        discovery_error: "#{error.class}: #{error.message}".truncate(1000))
-      results[:failed] += 1
+      retry_at = error.is_a?(BiotoolsRepositoryHomepage::RateLimited) ? error.retry_at : 1.hour.from_now
+      updated = pending.update_all(next_discovery_at: retry_at, discovery_error: "#{error.class}: #{error.message}".truncate(1000))
+      results[:failed] += updated
     end
     results
   end
 
-  def discover(record)
+  def discover(record, homepage:, resolved:)
     importer = IMPORTERS.fetch(record.source).new
     importer = RridImporter.new(collection_url: record.collection_url) if record.source == "rrid"
     statements = importer.repository_statements(record.metadata)
@@ -46,8 +50,7 @@ class ExternalRepositoryDiscovery
     candidates = matches.values.group_by { |entry| entry[:normalized_url] }.map do |url, entries|
       discover_repository(url, entries, record, changed, created_ids)
     end
-    if record.source == "biotools" && (homepage = BiotoolsRepositoryHomepage.from(record.metadata))
-      resolved = homepage.resolve
+    if homepage
       candidate = if resolved
         urls = [homepage.root, resolved].uniq
         discover_repository(resolved, ProjectRepositoryLookup.call(urls), record, changed, created_ids)

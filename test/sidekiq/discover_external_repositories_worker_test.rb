@@ -121,6 +121,50 @@ class DiscoverExternalRepositoriesWorkerTest < ActiveSupport::TestCase
     assert_empty record.project_external_software_records
   end
 
+  test "GitHub Retry-After defers other homepages across workers and leaves typed links due" do
+    freeze_time do
+      first = import_biotools(urls: [])
+      @biotools["multiqc"]["homepage"] = "https://github.com/multiqc/multiqc"
+      second = import_biotools("multiqc", urls: [])
+      typed = import_biotools("nextflow", urls: ["https://github.com/nextflow-io/nextflow"])
+      deadline = 2.hours.from_now
+      first_request = stub_request(:head, first.metadata["homepage"].downcase)
+        .to_return(status: 429, headers: { "Retry-After" => deadline.httpdate }).then.to_return(status: 200)
+      second_request = stub_request(:head, second.metadata["homepage"]).to_return(status: 200)
+
+      DiscoverExternalRepositoriesWorker.new.perform(1)
+      DiscoverExternalRepositoriesWorker.new.perform
+      assert_equal [deadline, deadline], [first.reload.next_discovery_at, second.reload.next_discovery_at]
+      assert_equal "created", typed.reload.discovery_result.fetch("repositories").sole["status"]
+      assert_requested first_request, times: 1
+      assert_not_requested second_request
+
+      travel_to deadline
+      DiscoverExternalRepositoriesWorker.new.perform
+      assert_requested first_request, times: 2
+      assert_requested second_request, times: 1
+    end
+  ensure
+    Sidekiq.redis { |redis| redis.call("DEL", BiotoolsRepositoryHomepage::COOLDOWN_KEY) }
+  end
+
+  test "a homepage changed during lookup stays due and the old destination is discarded" do
+    record = import_biotools(urls: [])
+    stub_request(:head, record.metadata["homepage"].downcase).to_return do
+      record.update!(next_refresh_at: 1.minute.ago)
+      @biotools["scanpy"]["homepage"] = "https://github.com/scverse/scanpy"
+      import_biotools(urls: [])
+      { status: 200 }
+    end
+    discover
+    assert_empty Project.all
+    assert_includes ExternalRepositoryDiscovery.due, record
+    assert_nil record.reload.discovery_error
+    stub_request(:head, record.metadata["homepage"]).to_return(status: 200)
+    discover
+    assert_equal "https://github.com/scverse/scanpy", Project.sole.url
+  end
+
   test "an unavailable homepage is retried without creating a project" do
     record = import_biotools(urls: [])
     stub_request(:head, @biotools["scanpy"]["homepage"].downcase).to_return(status: 404)
