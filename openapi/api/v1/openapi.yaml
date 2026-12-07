@@ -462,7 +462,12 @@ paths:
         - {name: scheme, in: query, required: true, schema: {type: string, enum: [name, wikidata, swmath, rrid, doi, openalex]}}
         - {name: identifier, in: query, required: true, schema: {type: string, example: SCR_003070}}
         - $ref: "#/components/parameters/SoftwareLimit"
-        - $ref: "#/components/parameters/SoftwareAfterId"
+        - name: after_id
+          in: query
+          description: >-
+            Pass the external software record ID returned in `next_after_id` with the same
+            `scheme` and `identifier` to fetch the next page. A null `next_after_id` indicates the last page.
+          schema: {type: integer, minimum: 0, default: 0}
       responses:
         200:
           description: Matching records and their source evidence
