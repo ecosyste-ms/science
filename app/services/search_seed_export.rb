@@ -50,6 +50,7 @@ class SearchSeedExport
       write_metadata("selection", {
         visible: true,
         minimum_science_score: Project::SCIENCE_SCORE_THRESHOLD,
+        below_threshold_repository_url: ProjectExternalSoftwareRecord::RESEARCH_REGISTRIES,
         order: "project_id ASC",
         limit: limit,
       })
@@ -91,13 +92,23 @@ class SearchSeedExport
     Project.transaction(isolation: :repeatable_read) do
       Project.connection.execute("SET TRANSACTION READ ONLY")
       Project.uncached do
-        scope = ProjectSearchSeeds.scope.scientific.select(*ProjectSearchContext::PROJECT_COLUMNS)
-          .reorder(nil).preload(direct_project_dependencies: { package: :package_registry }, project_fields: :field)
-        scope = scope.limit(limit) if limit
+        registry_links = ProjectExternalSoftwareRecord.research_registry_matches
+          .where("LOWER(project_external_software_records.relationship) = ?", "source_code_repository")
+        below_threshold = Project.where(science_score: ...Project::SCIENCE_SCORE_THRESHOLD, id: registry_links.select(:project_id))
+        ids = Project.scientific.or(below_threshold).visible.order(:id).limit(limit).select(:id)
+        # Select eligible IDs once rather than repeating the registry join for each batch.
+        Project.connection.execute("DECLARE export_project_ids NO SCROLL CURSOR FOR #{ids.to_sql}")
         count = 0
-        scope.find_in_batches(batch_size: batch_size) do |projects|
+        loop do
+          batch = Project.connection.select_values("FETCH FORWARD #{batch_size} FROM export_project_ids")
+          break if batch.empty?
+
+          projects = ProjectSearchSeeds.scope(Project.where(id: batch)).select(*ProjectSearchContext::PROJECT_COLUMNS)
+            .preload(direct_project_dependencies: { package: :package_registry }, project_fields: :field).to_a
           years = SearchSeedYear.new(projects)
-          projects.each { |project| write_project(project, years: years) }
+          registry_ids = projects.select { |project| project.science_score < Project::SCIENCE_SCORE_THRESHOLD }.map(&:id)
+          links = registry_links.where(project_id: registry_ids).preload(:external_software_record).order(:id).group_by(&:project_id)
+          projects.each { |project| write_project(project, years: years, registry_links: links[project.id]) }
           count += projects.length
           progress&.call("Exported #{count} projects")
         end
@@ -105,8 +116,13 @@ class SearchSeedExport
     end
   end
 
-  def write_project(project, years:)
-    record = ProjectSearchSeeds.new(project, years: years).as_json
+  def write_project(project, years:, registry_links:)
+    extractor = ProjectSearchSeeds.new(project, years: years)
+    record = if registry_links
+      extractor.project_attributes.merge(seeds: extractor.registry_repository_seeds(registry_links), packages: [])
+    else
+      extractor.as_json
+    end
     insert(:projects, record.merge(suggested_start_year: record.dig(:search_year, :suggested_start_year)))
     insert(:project_contexts, project_id: project.id, data: ProjectSearchContext.new(project).to_json)
     record.fetch(:seeds).each do |seed|

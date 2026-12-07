@@ -602,6 +602,67 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     assert_equal manifest.dig("counts", "clue_seed_links"), rows.fetch("provenance").size
   end
 
+  test "Parquet exports only the repository URL for a below-threshold registry project" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    project = create(Project, url: "https://github.com/export/Bandage", name: "Bandage", science_score: 0,
+      packages: [{ "name" => "bandage-tools", "ecosystem" => "conda" }])
+    biotools = create(ExternalSoftwareRecord, source: "biotools", identifier: "bandage",
+      status: "ok", retrieved_at: Time.current, next_refresh_at: 1.day.from_now)
+    rrid = create(ExternalSoftwareRecord, source: "rrid", identifier: "SCR_022772",
+      status: "error", retrieved_at: 1.day.ago, next_refresh_at: 1.day.from_now)
+    [biotools, rrid].each do |record|
+      create(ProjectExternalSoftwareRecord, project: project, external_software_record: record,
+        match_status: "matched", relationship: "source_code_repository", evidence: [{ "repository_url" => project.url }])
+    end
+    hidden = create(Project, url: "https://github.com/export/hidden-bandage", science_score: 4)
+    host = create(Host, name: "Export GitHub")
+    hidden.update_columns(owner_id: create(Owner, host: host, login: "hidden", hidden: true).id)
+    create(ProjectExternalSoftwareRecord, project: hidden, external_software_record: biotools,
+      match_status: "matched", relationship: "source_code_repository")
+    other = create(Project, url: "https://github.com/export/other-bandage", science_score: 19)
+    create(ProjectExternalSoftwareRecord, project: other, external_software_record: biotools,
+      match_status: "ambiguous", relationship: "source_code_repository")
+    create(ProjectExternalSoftwareRecord, project: other, external_software_record: rrid,
+      match_status: "matched", relationship: "software_version")
+    wikidata = create(ExternalSoftwareRecord, source: "wikidata", identifier: "Q123",
+      status: "ok", retrieved_at: Time.current, next_refresh_at: 1.day.from_now)
+    create(ProjectExternalSoftwareRecord, project: other, external_software_record: wikidata,
+      match_status: "matched", relationship: "source_code_repository")
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+
+    directory = ENV.fetch("OUTPUT")
+    clue = Parquet.each_row(File.join(directory, "clues.parquet")).to_a.sole
+    assert_equal "github.com/export/bandage", clue.fetch("value")
+    candidate = Parquet.each_row(File.join(directory, "candidates.parquet")).to_a.sole
+    assert_equal [clue.fetch("id"), project.id, nil], candidate.values_at("clue_id", "project_id", "purl")
+    sources = Parquet.each_row(File.join(directory, "provenance.parquet")).map do |row|
+      assert_equal [clue.fetch("id"), project.id, "repository_url"], row.values_at("clue_id", "project_id", "type")
+      JSON.parse(row.fetch("identifier_evidence")).values_at("scheme", "identifier")
+    end
+    assert_equal [["biotools", "bandage"], ["rrid", "SCR_022772"]], sources.sort
+  end
+
+  test "Parquet includes the former URL matched by the registry for a below-threshold project" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    project = create(Project, url: "https://github.com/export/current", science_score: 1)
+    former = "https://github.com/export/former"
+    create(ProjectRepositoryAlias, project: project, url: former)
+    create(ProjectRepositoryAlias, project: project, url: "https://github.com/export/unconfirmed")
+    BiotoolsImporter.new.sync_page([{ "biotoolsID" => "renamed", "name" => "Renamed",
+      "link" => [{ "type" => ["Repository"], "url" => former }] }])
+    @records.unshift(ExternalSoftwareRecord.find_by!(source: "biotools", identifier: "renamed"))
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+
+    clues = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "clues.parquet")).index_by { |row| row.fetch("value") }
+    assert_equal %w[github.com/export/current github.com/export/former], clues.keys.sort
+    alias_id = clues.fetch("github.com/export/former").fetch("id")
+    provenance = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "provenance.parquet")).find { |row| row["clue_id"] == alias_id }
+    assert_equal [project.id, "project_repository_aliases.url"], provenance.values_at("project_id", "source")
+    assert_equal %w[biotools renamed], JSON.parse(provenance.fetch("identifier_evidence")).values_at("scheme", "identifier")
+  end
+
   test "Parquet export skips punctuation-only URL and name clues" do
     ENV["OUTPUT"] = File.join(@directory, "parquet")
     create(Project, url: "https://github.com/export/dot", name: "-", science_score: 50,

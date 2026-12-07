@@ -167,7 +167,7 @@ Both endpoints return `query`, `kind`, `match`, `projects`, and `next_after_id`.
 
 Set `limit` between 1 and 25 (default 10). Pass `next_after_id` as `after_id` with the same query and kind until it is null. The cursor is a project ID. The result is a live view: metadata updates can change matches between pages, and a page can be empty while still returning a cursor if indexed candidates no longer match their current metadata. A missing result does not prove a project is absent from Science.
 
-These routes only read stored data. Names and identifiers are indexed on the `projects` table in `search_identifiers` (JSONB), with `search_names` for substring search and `search_indexed_at` for freshness. The index covers positive-score and operator-admitted projects for main search; the software API requires score 20 or operator admission, while the seed export retains its minimum score of 20. PostgreSQL GIN indexes support exact containment and trigram searches. Committed project metadata, published package, repository alias, external identifier and operator admission changes queue index refreshes, including bulk registry imports. Other bulk writes that bypass callbacks require a reindex. API evidence is extracted from current metadata for the selected page; main-search aliases reflect the last completed index refresh.
+These routes only read stored data. Names and identifiers are indexed on the `projects` table in `search_identifiers` (JSONB), with `search_names` for substring search and `search_indexed_at` for freshness. The index covers positive-score and operator-admitted projects for main search; the software API requires score 20 or operator admission. The bulk export has a separate exception for registry-confirmed repository URLs. PostgreSQL GIN indexes support exact containment and trigram searches. Committed project metadata, published package, repository alias, external identifier and operator admission changes queue index refreshes, including bulk registry imports. Other bulk writes that bypass callbacks require a reindex. API evidence is extracted from current metadata for the selected page; main-search aliases reflect the last completed index refresh.
 
 After deploying the migration, populate the fields once from the configured Science database:
 
@@ -261,7 +261,7 @@ LIMIT 20;
 
 ## Local SQLite export
 
-`search_seeds:export` writes seed data directly from the configured local database into a SQLite file. It uses `ProjectSearchSeeds` for extraction and provenance, while retaining the export's minimum Science Score of 20. Operator-approved projects below 20 appear in the live API but are excluded from this export. Run `bundle install` through the project's Ruby setup after updating dependencies.
+`search_seeds:export` writes seed data directly from the configured local database into a SQLite file. Visible projects scoring at least 20 contribute their usual seeds. A visible project scoring below 20 contributes its repository URL if bio.tools, RRID, ASCL or swMATH has a matched source-code repository record for it. If the record matched a repository alias, the export also includes that URL. Each exported URL carries the confirming registry scheme and identifier in `identifier_evidence`. Operator admission alone applies only to the live API. Run `bundle install` through the project's Ruby setup after updating dependencies.
 
 On a local checkout configured with rbenv, run:
 
