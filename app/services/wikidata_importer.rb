@@ -2,7 +2,7 @@ class WikidataImporter < ExternalSoftwareImporter
   SOURCE = "wikidata"
 
   def self.queue_page(after: nil, limit: 100)
-    ids = WikidataClient.new.repository_ids(after: after, limit: limit)
+    ids = WikidataClient.new.software_ids(after: after, limit: limit)
     ids.each_slice(WikidataClient::BATCH_SIZE) { |batch| SyncWikidataWorker.perform_async(batch) }
     { queued: ids.size, after: ids.last || after, complete: ids.size < limit }
   end

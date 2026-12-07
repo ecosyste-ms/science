@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_09_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_170100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -191,7 +191,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_09_130000) do
     t.text "discovery_error"
     t.string "collection_url"
     t.string "concept_identifier"
+    t.text "registry_keys", default: [], null: false, array: true
     t.index ["next_discovery_at", "id"], name: "index_external_records_pending_discovery", where: "(((status)::text = 'ok'::text) AND (next_discovery_at IS NOT NULL))"
+    t.index ["registry_keys"], name: "index_external_software_records_on_registry_keys", using: :gin
     t.index ["source", "identifier"], name: "index_external_software_records_on_source_and_identifier", unique: true
     t.index ["source", "next_refresh_at", "id"], name: "index_external_software_records_on_refresh"
   end
