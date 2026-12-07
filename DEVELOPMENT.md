@@ -105,7 +105,7 @@ rake projects:discover                       # Auto-discover via topics and keyw
 
 #### Wikidata products and registry references
 
-The Wikidata sweep includes items with a public repository or a swMATH work ID. To import specific items, run `bin/rails wikidata:import IDS=Q1659584,Q181596` with a Sidekiq worker running. Once the items are stored, query `GET /api/v1/software/products?scheme=rrid&identifier=SCR_003070` or use `scheme=name` with an exact Wikidata label or alias. Each product includes its QID, licence statements and the source statements for its external identifiers.
+The Wikidata sweep includes items with a public repository or a swMATH work ID. A sweep already in progress picks up newly eligible items before its cursor on the next full pass. To import specific items, run `bin/rails wikidata:import IDS=Q1659584,Q181596` with a Sidekiq worker running. Once the items are stored, query `GET /api/v1/software/products?scheme=rrid&identifier=SCR_003070` or use `scheme=name` with an exact Wikidata label or alias. Each product includes its QID, licence statements and the source statements for its external identifiers.
 
 Run `bin/rails wikidata:index_references` after deploying the migrations to index previously stored Wikidata and OpenAlex records. Imports maintain the index on subsequent updates. Run `bin/rails wikidata:sync_referenced_works` with `OPENALEX_API_KEY` set to fetch OpenAlex works for the DOIs cited by stored Wikidata items. A matching work retains its OpenAlex type and title, including when the DOI describes a particular release.
 

@@ -64,7 +64,7 @@ class Api::V1::SoftwareProductsTest < ActionDispatch::IntegrationTest
     work = { "id" => "https://openalex.org/W6929904570", "doi" => "https://doi.org/#{doi}",
       "type" => "other", "display_name" => "Rocq 9.3.0" }
     request = stub_request(:get, "https://api.openalex.org/works")
-      .with(query: hash_including("filter" => "doi:#{doi}", "select" => OpenAlexSoftwareClient::FIELDS))
+      .with(query: hash_including("filter" => "doi:#{doi}", "select" => OpenAlexSoftwareClient::FIELDS, "include_xpac" => "true"))
       .to_return(headers: { "Content-Type" => "application/json" }, body: { results: [
         work, work.merge("id" => "W12345", "doi" => "https://doi.org/10.1234/unrelated")
       ] }.to_json)
@@ -87,5 +87,24 @@ class Api::V1::SoftwareProductsTest < ActionDispatch::IntegrationTest
     task = Rake::Task["wikidata:index_references"]
     2.times { task.reenable; task.invoke }
     assert_equal ["Q77"], lookup("swmath", "777")["products"].pluck("qid")
+  end
+
+  test "referenced works use the current DOI statements before the lookup index is backfilled" do
+    doi = "10.1234/release."
+    image_doi = "10.1234/figure.png"
+    claims = [claim("a", doi), claim("b", image_doi, "preferred"), claim("c", "10.1234/old", "deprecated")]
+    item = stored("wikidata", "Q77", { "claims" => { "P356" => claims } })
+    item.update_columns(registry_keys: [])
+    works = [doi, image_doi].each_with_index.map do |id, index|
+      { "id" => "https://openalex.org/W#{index + 1}", "doi" => "https://doi.org/#{id}", "type" => "other" }
+    end
+    request = stub_request(:get, "https://api.openalex.org/works")
+      .with(query: hash_including("filter" => "doi:#{doi}|#{image_doi}"))
+      .to_return(headers: { "Content-Type" => "application/json" }, body: { results: works }.to_json)
+
+    assert_equal 2, WikidataWorkImport.run(client: OpenAlexApiClient.new(api_key: "test"))
+    assert_requested request
+    references = lookup("wikidata", item.identifier).fetch("products").sole.fetch("references")
+    assert_equal [[doi, "W1"], [image_doi, "W2"]], references.map { |ref| [ref["identifier"], ref["records"].sole["identifier"]] }
   end
 end

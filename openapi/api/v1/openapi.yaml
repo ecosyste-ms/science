@@ -453,7 +453,9 @@ paths:
       tags: [software]
       summary: Look up Wikidata records by an exact name or cited identifier
       description: >-
-        Returns stored Wikidata items in local record ID order. Each reference includes
+        Returns stored Wikidata items in local record ID order. The automatic sweep
+        discovers items with a public repository or swMATH ID. Other items, including
+        those with only an RRID, can be imported by QID. Each reference includes
         the source statement and any locally available registry records. OpenAlex works
         can also match a DOI on the item. A referenced work can describe a release.
       parameters:

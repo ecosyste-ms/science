@@ -27,14 +27,19 @@ class SoftwareRegistryReferences
   def self.claims(record)
     data = record.metadata["claims"]
     return [] unless data.is_a?(Hash)
-    PROPERTIES.flat_map do |property, scheme|
-      Array.wrap(data[property]).filter_map do |statement|
-        next unless statement.is_a?(Hash) && %w[normal preferred].include?(statement["rank"])
-        snak = statement["mainsnak"]
-        next unless snak.is_a?(Hash) && snak["snaktype"] == "value" && snak["datavalue"].is_a?(Hash)
-        id = normalized(scheme, snak["datavalue"]["value"])
-        { scheme: scheme, identifier: id, property: property, statement: statement } if id
-      end
+    PROPERTIES.keys.flat_map do |property|
+      references(property, data[property])
+    end
+  end
+
+  def self.references(property, statements)
+    scheme = PROPERTIES.fetch(property)
+    Array.wrap(statements).filter_map do |statement|
+      next unless statement.is_a?(Hash) && %w[normal preferred].include?(statement["rank"])
+      snak = statement["mainsnak"]
+      next unless snak.is_a?(Hash) && snak["snaktype"] == "value" && snak["datavalue"].is_a?(Hash)
+      id = normalized(scheme, snak["datavalue"]["value"])
+      { scheme: scheme, identifier: id, property: property, statement: statement } if id
     end
   end
 

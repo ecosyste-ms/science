@@ -51,18 +51,19 @@ class OpenAlexApiClient
   TOPIC_FIELDS = "id,doi,display_name,type,primary_topic,topics"
 
   def works_by_dois(dois, select: TOPIC_FIELDS)
-    normalized = dois.filter_map { |doi| normalize_doi(doi) }.uniq
-    return [] if normalized.empty?
+    works_by_normalized_dois(dois.filter_map { |doi| normalize_doi(doi) }, select: select)
+  end
 
-    normalized.each_slice(DOIS_PER_REQUEST).flat_map do |batch|
-      works_for_doi_batch(batch, select: select)
+  def works_by_normalized_dois(dois, select: TOPIC_FIELDS, include_xpac: nil)
+    dois.uniq.each_slice(DOIS_PER_REQUEST).flat_map do |batch|
+      works_for_doi_batch(batch, select: select, include_xpac: include_xpac)
     end
   end
 
-  def works_for_doi_batch(batch, select: TOPIC_FIELDS)
+  def works_for_doi_batch(batch, **options)
     get(
       "works",
-      { filter: "doi:#{batch.join('|').gsub(',', '%2C')}", per_page: PER_PAGE, select: select }.compact
+      { filter: "doi:#{batch.join('|').gsub(',', '%2C')}", per_page: PER_PAGE, **options }.compact
     ).fetch("results")
   rescue RequestError => error
     raise unless error.status == 400
@@ -74,8 +75,8 @@ class OpenAlexApiClient
 
     warn "OpenAlex rejected a batch of #{batch.length} DOIs; splitting the batch"
     midpoint = batch.length / 2
-    works_for_doi_batch(batch.first(midpoint), select: select) +
-      works_for_doi_batch(batch.drop(midpoint), select: select)
+    works_for_doi_batch(batch.first(midpoint), **options) +
+      works_for_doi_batch(batch.drop(midpoint), **options)
   end
 
   def get(path, params = {})
