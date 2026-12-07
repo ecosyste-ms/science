@@ -643,6 +643,26 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     assert_equal [["biotools", "bandage"], ["rrid", "SCR_022772"]], sources.sort
   end
 
+  test "Parquet includes the former URL matched by the registry for a below-threshold project" do
+    ENV["OUTPUT"] = File.join(@directory, "parquet")
+    project = create(Project, url: "https://github.com/export/current", science_score: 1)
+    former = "https://github.com/export/former"
+    create(ProjectRepositoryAlias, project: project, url: former)
+    create(ProjectRepositoryAlias, project: project, url: "https://github.com/export/unconfirmed")
+    BiotoolsImporter.new.sync_page([{ "biotoolsID" => "renamed", "name" => "Renamed",
+      "link" => [{ "type" => ["Repository"], "url" => former }] }])
+    @records.unshift(ExternalSoftwareRecord.find_by!(source: "biotools", identifier: "renamed"))
+
+    capture_io { Rake::Task["search_seeds:export_parquet"].invoke }
+
+    clues = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "clues.parquet")).index_by { |row| row.fetch("value") }
+    assert_equal %w[github.com/export/current github.com/export/former], clues.keys.sort
+    alias_id = clues.fetch("github.com/export/former").fetch("id")
+    provenance = Parquet.each_row(File.join(ENV.fetch("OUTPUT"), "provenance.parquet")).find { |row| row["clue_id"] == alias_id }
+    assert_equal [project.id, "project_repository_aliases.url"], provenance.values_at("project_id", "source")
+    assert_equal %w[biotools renamed], JSON.parse(provenance.fetch("identifier_evidence")).values_at("scheme", "identifier")
+  end
+
   test "Parquet export skips punctuation-only URL and name clues" do
     ENV["OUTPUT"] = File.join(@directory, "parquet")
     create(Project, url: "https://github.com/export/dot", name: "-", science_score: 50,

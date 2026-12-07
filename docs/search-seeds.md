@@ -261,7 +261,7 @@ LIMIT 20;
 
 ## Local SQLite export
 
-`search_seeds:export` writes seed data directly from the configured local database into a SQLite file. Visible projects scoring at least 20 contribute their usual seeds. A visible project scoring below 20 contributes only its repository URL if bio.tools, RRID, ASCL or swMATH has a matched source-code repository record for it. Each confirming record adds a provenance row with its scheme and identifier in `identifier_evidence`. Operator admission alone applies only to the live API. Run `bundle install` through the project's Ruby setup after updating dependencies.
+`search_seeds:export` writes seed data directly from the configured local database into a SQLite file. Visible projects scoring at least 20 contribute their usual seeds. A visible project scoring below 20 contributes its repository URL if bio.tools, RRID, ASCL or swMATH has a matched source-code repository record for it. If the record matched a repository alias, the export also includes that URL. Each exported URL carries the confirming registry scheme and identifier in `identifier_evidence`. Operator admission alone applies only to the live API. Run `bundle install` through the project's Ruby setup after updating dependencies.
 
 On a local checkout configured with rbenv, run:
 

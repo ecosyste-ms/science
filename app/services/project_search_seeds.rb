@@ -41,8 +41,15 @@ class ProjectSearchSeeds
     url_seed = seed("repository_url", project.repository_url, "project.url")
     return [] unless url_seed
 
-    links.map do |link|
-      url_seed.merge(identifier_evidence: identifier_evidence(link).merge(identifier: link.external_software_record.identifier))
+    links.flat_map do |link|
+      provenance = identifier_evidence(link).merge(identifier: link.external_software_record.identifier)
+      aliases = link.evidence.filter_map do |item|
+        next unless item.is_a?(Hash) && item["match_method"] == "repository_alias"
+        seed("repository_url", item["normalized_url"], "project_repository_aliases.url")
+      end
+      [url_seed, *aliases].uniq { |entry| entry[:normalized_value] }.map do |entry|
+        entry.merge(identifier_evidence: provenance)
+      end
     end
   end
 
