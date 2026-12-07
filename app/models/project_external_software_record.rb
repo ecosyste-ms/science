@@ -1,4 +1,6 @@
 class ProjectExternalSoftwareRecord < ApplicationRecord
+  RESEARCH_REGISTRIES = %w[ascl biotools swmath rrid].freeze
+
   belongs_to :project
   belongs_to :external_software_record
 
@@ -19,7 +21,7 @@ class ProjectExternalSoftwareRecord < ApplicationRecord
   }
 
   scope :research_registry_matches, -> {
-    confirmed_identifier_matches.where("LOWER(external_software_records.source) IN (?)", %w[ascl biotools swmath rrid])
+    confirmed_identifier_matches.where("LOWER(external_software_records.source) IN (?)", RESEARCH_REGISTRIES)
   }
 
   def self.registry_references
