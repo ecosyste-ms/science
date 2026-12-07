@@ -44,37 +44,17 @@ class ExternalRepositoryDiscovery
     changed = record.discovery_result["fingerprint"] != fingerprint
     created_ids = Array(record.discovery_result["created_project_ids"])
     candidates = matches.values.group_by { |entry| entry[:normalized_url] }.map do |url, entries|
-      entry = entries.first
-      projects = entry[:matches].map { |match| match[:project] }.uniq { |project| project.fetch("id") }
-      result = { "url" => url, "project_ids" => projects.pluck("id") }
-      if projects.size > 1
-        result["status"] = "ambiguous"
-      elsif projects.one?
-        result["status"] = "existing"
-        project = projects.first
-        confirmed = Array(record.discovery_result["repositories"]).any? do |previous|
-          %w[created existing].include?(previous["status"]) && previous["project_ids"].include?(project.fetch("id"))
-        end
-        if (changed || !confirmed) && (project["last_synced_at"].nil? || project["science_score"].to_f <= 0)
-          ExternalProjectSync.request(project.fetch("id"))
-        end
-      elsif excluded_match?(url)
-        result["status"] = "hidden"
-      elsif !supported_repository?(url) || entries.all? { |candidate| unsupported_port?(candidate[:input_url]) }
-        result["status"] = "unsupported"
+      discover_repository(url, entries, record, changed, created_ids)
+    end
+    if record.source == "biotools" && (homepage = BiotoolsRepositoryHomepage.from(record.metadata))
+      resolved = homepage.resolve
+      candidate = if resolved
+        urls = [homepage.root, resolved].uniq
+        discover_repository(resolved, ProjectRepositoryLookup.call(urls), record, changed, created_ids)
       else
-        project = Project.new(url: url)
-        if project.hidden_owner? || hidden_namespace?(url)
-          result["status"] = "hidden"
-        else
-          project = Project.create_or_find_by!(url: url)
-          result["status"] = project.previously_new_record? ? "created" : "existing"
-          result["project_ids"] = [project.id]
-          created_ids << project.id if result["status"] == "created"
-          ExternalProjectSync.request(project.id) if project.last_synced_at.nil? || project.science_score.to_f <= 0
-        end
+        { "url" => homepage.root, "project_ids" => [], "status" => "unsupported" }
       end
-      result
+      candidates << candidate.merge("source_field" => "homepage", "source_url" => homepage.url)
     end
     # Resolve again after inserts so every original statement retains its provenance.
     importer.persist_links(record, record.metadata, importer.repository_matches([record.metadata]))
@@ -83,6 +63,39 @@ class ExternalRepositoryDiscovery
     unresolved = candidates.any? { |candidate| %w[unsupported ambiguous hidden].include?(candidate["status"]) }
     record.update!(discovery_result: result, discovered_at: Time.current,
       next_discovery_at: unresolved ? 30.days.from_now : nil, discovery_error: nil)
+    result
+  end
+
+  def discover_repository(url, entries, record, changed, created_ids)
+    projects = entries.flat_map { |entry| entry[:matches] }.pluck(:project).uniq { |project| project.fetch("id") }
+    result = { "url" => url, "project_ids" => projects.pluck("id") }
+    if projects.size > 1
+      result["status"] = "ambiguous"
+    elsif projects.one?
+      result["status"] = "existing"
+      project = projects.first
+      confirmed = Array(record.discovery_result["repositories"]).any? do |previous|
+        %w[created existing].include?(previous["status"]) && previous["project_ids"].include?(project.fetch("id"))
+      end
+      if (changed || !confirmed) && (project["last_synced_at"].nil? || project["science_score"].to_f <= 0)
+        ExternalProjectSync.request(project.fetch("id"))
+      end
+    elsif entries.pluck(:normalized_url).uniq.any? { |candidate_url| excluded_match?(candidate_url) }
+      result["status"] = "hidden"
+    elsif !supported_repository?(url) || entries.all? { |entry| unsupported_port?(entry[:input_url]) }
+      result["status"] = "unsupported"
+    else
+      project = Project.new(url: url)
+      if project.hidden_owner? || hidden_namespace?(url)
+        result["status"] = "hidden"
+      else
+        project = Project.create_or_find_by!(url: url)
+        result["status"] = project.previously_new_record? ? "created" : "existing"
+        result["project_ids"] = [project.id]
+        created_ids << project.id if result["status"] == "created"
+        ExternalProjectSync.request(project.id) if project.last_synced_at.nil? || project.science_score.to_f <= 0
+      end
+    end
     result
   end
 

@@ -74,6 +74,70 @@ class DiscoverExternalRepositoriesWorkerTest < ActiveSupport::TestCase
     ENV.delete("LIMIT")
   end
 
+  test "homepage discovery recovers a previously empty result and keeps tutorial and software candidates unconfirmed" do
+    { "deepcci" => "https://github.com/JiangBioLab/DeepCCI",
+      "heap_streaming_demo" => "https://github.com/HEAP-EXPOSOME/streaming-demo" }.each do |id, homepage|
+      @biotools[id] = { "biotoolsID" => id, "name" => id, "link" => [], "homepage" => homepage }
+      record = import_biotools(id)
+      record.update!(next_discovery_at: nil, next_refresh_at: 1.minute.ago, discovery_result: { "repositories" => [] })
+      import_biotools(id)
+      stub_request(:head, homepage.downcase).to_return(status: 200)
+      assert_difference "Project.count", 1 do
+        discover
+      end
+      project = Project.find_by!(url: homepage.downcase)
+      candidate = record.reload.discovery_result.fetch("repositories").sole
+      assert_equal({ "url" => project.url, "project_ids" => [project.id], "status" => "created",
+        "source_url" => homepage, "source_field" => "homepage" }, candidate)
+      assert_empty record.project_external_software_records
+
+      record.update!(next_refresh_at: 1.minute.ago)
+      @biotools[id]["description"] = "Updated description"
+      import_biotools(id)
+      assert_no_difference "Project.count" do
+        discover
+      end
+      refreshed = record.reload.discovery_result.fetch("repositories").sole
+      assert_equal "existing", refreshed["status"]
+      assert_equal [project.id], refreshed["project_ids"]
+      assert_empty record.project_external_software_records
+    end
+  end
+
+  test "a redirected homepage reuses the project indexed under the destination alias" do
+    project = Project.create!(url: "https://github.com/scverse/scanpy")
+    project.repository_aliases.create!(url: "https://github.com/theislab/scanpy")
+    @biotools["scanpy"]["homepage"] = "https://github.com/former/scanpy"
+    record = import_biotools(urls: [])
+    stub_request(:head, @biotools["scanpy"]["homepage"]).to_return(status: 301, headers: { "Location" => "/TheisLab/scanpy" })
+    stub_request(:head, "https://github.com/theislab/scanpy").to_return(status: 200)
+    assert_no_difference "Project.count" do
+      discover
+    end
+    candidate = record.reload.discovery_result.fetch("repositories").sole
+    assert_equal "existing", candidate["status"]
+    assert_equal [project.id], candidate["project_ids"]
+    assert_equal "https://github.com/theislab/scanpy", candidate["url"]
+    assert_empty record.project_external_software_records
+  end
+
+  test "an unavailable homepage is retried without creating a project" do
+    record = import_biotools(urls: [])
+    stub_request(:head, @biotools["scanpy"]["homepage"].downcase).to_return(status: 404)
+    discover
+    assert_empty Project.all
+    assert_equal "unsupported", record.reload.discovery_result.fetch("repositories").sole["status"]
+    assert record.next_discovery_at.future?
+  end
+
+  test "homepage paths below a repository root are ignored before URL normalization" do
+    @biotools["scanpy"]["homepage"] = "https://github.com/scverse/scanpy/tree/main/tutorials"
+    record = import_biotools(urls: [])
+    discover
+    assert_empty record.reload.discovery_result.fetch("repositories")
+    assert_empty Project.all
+  end
+
   test "aliases and case insensitive current URLs prevent duplicate projects" do
     project = Project.create!(url: "https://github.com/ScVerse/ScanPy", science_score: 42, last_synced_at: 1.day.ago)
     project.repository_aliases.create!(url: "https://github.com/theislab/scanpy")

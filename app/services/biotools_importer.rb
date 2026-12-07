@@ -31,6 +31,10 @@ class BiotoolsImporter < ExternalSoftwareImporter
     records.each { |record| persist(BiotoolsClient.identifier(record["biotoolsID"]), record, matches, started_at) }
   end
 
+  def discovery_due_on_import?(record, entity)
+    super || (record.discovery_result["repositories"] == [] && BiotoolsRepositoryHomepage.from(entity).present?)
+  end
+
   def repository_statements(entity)
     Array(entity["link"]).filter_map do |link|
       next unless link.is_a?(Hash) && Array(link["type"]).include?("Repository")
