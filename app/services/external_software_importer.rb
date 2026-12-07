@@ -49,6 +49,10 @@ class ExternalSoftwareImporter
     end
   end
 
+  def discovery_due_on_import?(record, entity)
+    record.metadata != entity || record.status != "ok"
+  end
+
   def persist(id, entity, matches, started_at, collection_url: nil, concept_identifier: nil)
     record = record_for(id, started_at)
     record.with_lock do
@@ -58,7 +62,7 @@ class ExternalSoftwareImporter
         next
       end
 
-      record.next_discovery_at = Time.current if record.metadata != entity || record.status != "ok"
+      record.next_discovery_at = Time.current if discovery_due_on_import?(record, entity)
       persist_links(record, entity, matches)
       record.update!(metadata: entity, status: "ok", retrieved_at: started_at, attempted_at: started_at,
         last_error: nil, next_refresh_at: 30.days.from_now, collection_url: collection_url, concept_identifier: concept_identifier)
