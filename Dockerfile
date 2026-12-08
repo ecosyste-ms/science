@@ -72,4 +72,9 @@ COPY . $APP_ROOT
 
 RUN RAILS_ENV=production bundle exec rake assets:precompile
 
+RUN adduser -D app \
+ && mkdir -p tmp/pids log \
+ && chown -R app tmp log db/schema.rb
+USER app
+
 CMD ["bin/docker-start"]
