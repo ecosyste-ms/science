@@ -40,12 +40,12 @@ class WikidataClient
       (entity.key?("missing") || (entity["type"] == "item" && entity["claims"].is_a?(Hash)))
   end
 
-  def repository_ids(after: nil, limit: 100)
+  def software_ids(after: nil, limit: 100)
     self.class.validate_ids!([after]) if after
     raise ArgumentError, "limit must be between 1 and 100" unless limit.is_a?(Integer) && limit.between?(1, 100)
 
     cursor = after ? %(FILTER(STR(?item) > "http://www.wikidata.org/entity/#{after}")) : ""
-    query = "SELECT DISTINCT ?item WHERE { ?item p:P1324/ps:P1324 ?repository . #{cursor} } ORDER BY STR(?item) LIMIT #{limit}"
+    query = "SELECT DISTINCT ?item WHERE { { ?item p:P1324/ps:P1324 ?repository } UNION { ?item wdt:P6830 ?registry_id } #{cursor} } ORDER BY STR(?item) LIMIT #{limit}"
     data = request(QUERY_URL, query: query, format: "json")
     rows = data.dig("results", "bindings")
     raise Error, "Invalid Wikidata query response" unless rows.is_a?(Array) && rows.size <= limit

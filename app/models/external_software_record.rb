@@ -2,8 +2,13 @@ class ExternalSoftwareRecord < ApplicationRecord
   has_many :project_external_software_records, dependent: :delete_all
   has_many :projects, through: :project_external_software_records
 
+  before_save :update_registry_keys, if: -> { will_save_change_to_metadata? || will_save_change_to_source? }
   after_commit :enqueue_software_search_index
   before_destroy :remember_search_projects, prepend: true
+
+  def update_registry_keys
+    self.registry_keys = SoftwareRegistryReferences.keys(self)
+  end
 
   def remember_search_projects
     @search_project_ids = project_external_software_records.pluck(:project_id)

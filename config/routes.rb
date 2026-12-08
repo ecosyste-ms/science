@@ -29,6 +29,7 @@ Rails.application.routes.draw do
       end
       resources :swhids, only: [:index]
       get "software/lookup", to: "software#lookup"
+      get "software/products", to: "software#products"
       get "software/search", to: "software#search"
       resources :packages, only: [:index] do
         collection { post :bulk_lookup }

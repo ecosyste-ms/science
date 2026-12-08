@@ -447,6 +447,76 @@ paths:
                 properties:
                   error:
                     type: string
+  /software/products:
+    get:
+      operationId: lookupSoftwareProducts
+      tags: [software]
+      summary: Look up Wikidata records by an exact name or cited identifier
+      description: >-
+        Returns stored Wikidata items in local record ID order. The automatic sweep
+        discovers items with a public repository or swMATH ID. Other items, including
+        those with only an RRID, can be imported by QID. Each reference includes
+        the source statement and any locally available registry records. OpenAlex works
+        can also match a DOI on the item. A referenced work can describe a release.
+      parameters:
+        - {name: scheme, in: query, required: true, schema: {type: string, enum: [name, wikidata, swmath, rrid, doi, openalex]}}
+        - {name: identifier, in: query, required: true, schema: {type: string, example: SCR_003070}}
+        - $ref: "#/components/parameters/SoftwareLimit"
+        - name: after_id
+          in: query
+          description: >-
+            Pass the external software record ID returned in `next_after_id` with the same
+            `scheme` and `identifier` to fetch the next page. A null `next_after_id` indicates the last page.
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        200:
+          description: Matching records and their source evidence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [products, next_after_id]
+                properties:
+                  next_after_id: {type: integer, nullable: true}
+                  products:
+                    type: array
+                    items:
+                      type: object
+                      required: [qid, record_url, revision, labels, aliases, licences, references]
+                      properties:
+                        qid: {type: string}
+                        record_url: {type: string, format: uri}
+                        revision: {type: integer, nullable: true}
+                        labels: {type: object, additionalProperties: true}
+                        aliases: {type: object, additionalProperties: true}
+                        licences: {type: array, items: {type: object, additionalProperties: true}}
+                        references:
+                          type: array
+                          items:
+                            type: object
+                            required: [scheme, identifier, property, statement, records]
+                            properties:
+                              scheme: {type: string}
+                              identifier: {type: string}
+                              property: {type: string}
+                              statement: {type: object, additionalProperties: true}
+                              records:
+                                type: array
+                                items:
+                                  type: object
+                                  required: [scheme, identifier, record_url]
+                                  properties:
+                                    scheme: {type: string}
+                                    identifier: {type: string}
+                                    record_url: {type: string, format: uri}
+                                    work:
+                                      type: object
+                                      properties:
+                                        display_name: {type: string, nullable: true}
+                                        type: {type: string, nullable: true}
+                                        doi: {type: string, nullable: true}
+        400:
+          description: Invalid scheme, identifier, limit or cursor
   /software/lookup:
     get:
       description: Exact normalized software name or identifier lookup, with matching seed evidence grouped by visible scientific project. Read-only; index updates are asynchronous.

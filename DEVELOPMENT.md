@@ -103,6 +103,14 @@ rake projects:import_ost                     # Import from Open Sustainable Tech
 rake projects:discover                       # Auto-discover via topics and keywords
 ```
 
+#### Wikidata products and registry references
+
+The Wikidata sweep includes items with a public repository or a swMATH work ID. To import specific items, run `bin/rails wikidata:import IDS=Q1659584,Q181596` with a Sidekiq worker running. Once the items are stored, query `GET /api/v1/software/products?scheme=rrid&identifier=SCR_003070` or use `scheme=name` with an exact Wikidata label or alias. Each product includes its QID, licence statements and the source statements for its external identifiers.
+
+Run `bin/rails wikidata:index_references` after deploying the migrations to index previously stored Wikidata and OpenAlex records. Imports maintain the index on subsequent updates. Run `bin/rails wikidata:sync_referenced_works` with `OPENALEX_API_KEY` set to fetch OpenAlex works for the DOIs cited by stored Wikidata items. A matching work retains its OpenAlex type and title, including when the DOI describes a particular release.
+
+If this is the first Wikidata sweep, start it with `bin/rails wikidata:sweep`. The weekly `wikidata:resweep` job starts a new pass after a sweep has finished. To run it sooner after deployment, use `bin/rails wikidata:resweep`. An unfinished sweep resumes from its saved cursor, so newly eligible items before that cursor are picked up on the next full pass.
+
 #### Project Management
 
 ```bash

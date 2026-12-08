@@ -12,7 +12,7 @@ class ImportWikidataWorker
     return unless token
 
     if import.pending_ids.empty?
-      ids = WikidataClient.new.repository_ids(after: import.cursor, limit: import.page_size)
+      ids = WikidataClient.new.software_ids(after: import.cursor, limit: import.page_size)
       return unless import.save_page(token, ids)
     end
     import.pending_ids.each_slice(WikidataClient::BATCH_SIZE) { |ids| WikidataImporter.new.sync(ids) }
