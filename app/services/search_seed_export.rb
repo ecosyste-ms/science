@@ -3,7 +3,7 @@ require "fileutils"
 require "tempfile"
 
 class SearchSeedExport
-  SCHEMA_VERSION = 2
+  SCHEMA_VERSION = 3
   BATCH_SIZE = 250
   COLUMNS = {
     projects: %i[project_id repository_url science_score updated_at last_synced_at search_year suggested_start_year],
@@ -50,6 +50,7 @@ class SearchSeedExport
       write_metadata("selection", {
         visible: true,
         minimum_science_score: Project::SCIENCE_SCORE_THRESHOLD,
+        registry_projects: true,
         below_threshold_repository_url: ProjectExternalSoftwareRecord::RESEARCH_REGISTRIES,
         order: "project_id ASC",
         limit: limit,
@@ -95,7 +96,7 @@ class SearchSeedExport
         registry_links = ProjectExternalSoftwareRecord.research_registry_matches
           .where("LOWER(project_external_software_records.relationship) = ?", "source_code_repository")
         below_threshold = Project.where(science_score: ...Project::SCIENCE_SCORE_THRESHOLD, id: registry_links.select(:project_id))
-        ids = Project.scientific.or(below_threshold).visible.order(:id).limit(limit).select(:id)
+        ids = Project.scientific.or(below_threshold).or(Project.registry_catalogued).visible.order(:id).limit(limit).select(:id)
         # Select eligible IDs once rather than repeating the registry join for each batch.
         Project.connection.execute("DECLARE export_project_ids NO SCROLL CURSOR FOR #{ids.to_sql}")
         count = 0
@@ -106,7 +107,7 @@ class SearchSeedExport
           projects = ProjectSearchSeeds.scope(Project.where(id: batch)).select(*ProjectSearchContext::PROJECT_COLUMNS)
             .preload(direct_project_dependencies: { package: :package_registry }, project_fields: :field).to_a
           years = SearchSeedYear.new(projects)
-          registry_ids = projects.select { |project| project.science_score < Project::SCIENCE_SCORE_THRESHOLD }.map(&:id)
+          registry_ids = projects.select { |project| project.registry_record_id.nil? && project.science_score < Project::SCIENCE_SCORE_THRESHOLD }.map(&:id)
           links = registry_links.where(project_id: registry_ids).preload(:external_software_record).order(:id).group_by(&:project_id)
           projects.each { |project| write_project(project, years: years, registry_links: links[project.id]) }
           count += projects.length

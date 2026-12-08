@@ -9,8 +9,8 @@
       <p class="lead text-muted mb-3"><%= @project.description %></p>
     <% end %>
 
-    <% if @project.url.present? %>
-      <p><%= link_to @project.url, @project.url, class: "text-decoration-none" %></p>
+    <% if @project.public_url.present? %>
+      <p><%= link_to @project.public_url, @project.public_url, class: "text-decoration-none" %></p>
     <% end %>
   </div>
 

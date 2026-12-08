@@ -1,4 +1,5 @@
-json.extract! project, :id, :name, :description, :url, :last_synced_at, :repository, :owner, :packages, :commits, :issues_stats, :events, :keywords, :dependencies, :score, :science_score, :science_score_breakdown, :created_at, :updated_at, :avatar_url, :language, :category, :sub_category, :monthly_downloads, :funding_links, :readme_doi_urls, :arxiv_ids, :orcids, :works, :citation_counts, :total_citations, :keywords_from_contributors
+json.extract! project, :id, :name, :description, :last_synced_at, :repository, :owner, :packages, :commits, :issues_stats, :events, :keywords, :dependencies, :score, :science_score, :science_score_breakdown, :created_at, :updated_at, :avatar_url, :language, :category, :sub_category, :monthly_downloads, :funding_links, :readme_doi_urls, :arxiv_ids, :orcids, :works, :citation_counts, :total_citations, :keywords_from_contributors
+json.url project.public_url
 json.project_url api_v1_project_url(project, format: :json)
 json.html_url project_url(project)
 json.releases_url api_v1_project_releases_url(project)

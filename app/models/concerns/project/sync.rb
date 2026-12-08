@@ -66,6 +66,8 @@ module Project::Sync
   end
 
   def sync
+    return if url.nil?
+
     sync_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     stage_durations = {}
 
@@ -145,6 +147,7 @@ module Project::Sync
   end
 
   def sync_async
+    return if url.nil?
     return if hidden_owner?
     return unless persisted?
 

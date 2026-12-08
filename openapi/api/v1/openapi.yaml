@@ -1138,7 +1138,7 @@ paths:
   /projects/search_seeds:
     get:
       description: >-
-        Search seeds grouped by visible catalogue project (Science Score at least 20 or accepted operator admission),
+        Search seeds grouped by visible catalogue project (Science Score at least 20, accepted operator admission, or registry-backed software),
         including archived projects and projects without packages. Reads stored metadata
         without fetching upstream data. Ordered by project ID. Follow the Link header
         for the next page; total counts are not returned. This is a live view, not a
@@ -1802,6 +1802,7 @@ components:
           type: integer
         repository_url:
           type: string
+          nullable: true
         updated_at:
           type: string
           format: date-time
@@ -1819,6 +1820,7 @@ components:
           properties:
             repository_url:
               type: string
+              nullable: true
             fork:
               type: object
               required: [value, source]
@@ -2102,6 +2104,7 @@ components:
           type: integer
         repository_url:
           type: string
+          nullable: true
         science_score:
           type: number
         updated_at:

@@ -41,7 +41,7 @@ class Jev::RepositoryIdentity
     urls = references.map { |reference| reference.fetch("url") }.uniq
     aliases = ProjectRepositoryAlias.where(url: urls).pluck(:url, :project_id)
     projects = Project.visible.where(url: urls).or(Project.visible.where(id: aliases.map(&:last)))
-      .where.not(id: @discovery.project_id).select(:id, :url, :science_score).to_a
+      .where.not(id: @discovery.project_id).select(:id, :url, :science_score, :registry_record_id).to_a
     matches = references.flat_map do |reference|
       alias_ids = aliases.select { |url, _| url == reference["url"] }.map(&:last)
       projects.select { |project| project.url == reference["url"] || alias_ids.include?(project.id) }.map do |project|

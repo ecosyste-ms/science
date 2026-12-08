@@ -35,7 +35,7 @@ class ImportWikidataWorkerTest < ActiveSupport::TestCase
 
   def page(ids, after: nil, limit: 2, status: 200, headers: {})
     cursor = after ? %(FILTER(STR(?item) > "http://www.wikidata.org/entity/#{after}")) : ""
-    query = "SELECT DISTINCT ?item WHERE { { ?item p:P1324/ps:P1324 ?repository } UNION { ?item wdt:P6830 ?registry_id } #{cursor} } ORDER BY STR(?item) LIMIT #{limit}"
+    query = "SELECT DISTINCT ?item WHERE { { ?item p:P1324/ps:P1324 ?repository } UNION { ?item wdt:P6830 ?registry_id } UNION { ?item wdt:P31 wd:Q13199995 } #{cursor} } ORDER BY STR(?item) LIMIT #{limit}"
     stub_request(:get, WikidataClient::QUERY_URL).with(query: { query: query, format: "json" })
       .to_return(status: status, headers: headers, body: { results: { bindings: ids.map { |id| { item: { type: "uri", value: "http://www.wikidata.org/entity/#{id}" } } } } }.to_json)
   end

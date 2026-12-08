@@ -7,7 +7,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
 
   def index
     @projects = Project.visible
-      .includes(project_fields: :field)
+      .includes(:registry_record, project_fields: :field)
       .where.not(last_synced_at: nil)
 
     if params[:admission].present?
@@ -45,7 +45,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def lookup
-    @project = Project.visible.includes(project_fields: :field)
+    @project = Project.visible.includes(:registry_record, project_fields: :field)
       .find_by(url: params[:url].downcase)
     if @project.nil?
       @project = Project.create(url: params[:url].downcase)
@@ -64,14 +64,14 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
 
   def packages
     @projects = Project.visible.active
-      .includes(project_fields: :field)
+      .includes(:registry_record, project_fields: :field)
       .select { |project| project.packages.present? }
       .sort_by { |project| project.packages.sum { |package| package['downloads'] || 0 } }
       .reverse
   end
 
   def search
-    @scope = Project.visible.includes(project_fields: :field).order(:id)
+    @scope = Project.visible.includes(:registry_record, project_fields: :field).order(:id)
 
     if params[:q].present?
       @scope = @scope.where("url ILIKE ?", "%#{params[:q]}%")

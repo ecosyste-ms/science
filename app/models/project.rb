@@ -52,9 +52,11 @@ class Project < ApplicationRecord
     }
   end
 
-  validates :url, presence: true, uniqueness: { case_sensitive: false }
+  validates :url, presence: true, unless: :registry_record_id?
+  validates :url, uniqueness: { case_sensitive: false }, allow_nil: true
   validate :owner_not_hidden
 
+  belongs_to :registry_record, class_name: "ExternalSoftwareRecord", optional: true
   belongs_to :host, optional: true
   belongs_to :owner_record, class_name: 'Owner', foreign_key: 'owner_id', optional: true
 
@@ -218,8 +220,16 @@ class Project < ApplicationRecord
   scope :with_research_organization_owner, -> { joins(:owner_record).merge(Owner.institutional) }
   scope :scientific, -> { where('science_score >= ?', SCIENCE_SCORE_THRESHOLD) }
   scope :operator_admitted, -> { where(id: Catalogue::Admission.accepted.select(:project_id)) }
-  scope :in_catalogue, -> { scientific.or(operator_admitted) }
-  scope :listed, -> { where('science_score > 0').or(operator_admitted) }
+  scope :registry_catalogued, -> {
+    where.not(registry_record_id: nil).where(<<~SQL.squish)
+      EXISTS (SELECT 1 FROM project_external_software_records links
+        JOIN external_software_records records ON records.id = links.external_software_record_id
+        WHERE links.project_id = projects.id AND (links.relationship = 'software' OR records.id = projects.registry_record_id)
+        AND links.match_status = 'matched' AND records.status IN ('ok', 'error') AND records.retrieved_at IS NOT NULL)
+    SQL
+  }
+  scope :in_catalogue, -> { scientific.or(operator_admitted).or(registry_catalogued) }
+  scope :listed, -> { where('science_score > 0').or(operator_admitted).or(registry_catalogued) }
   scope :highly_scientific, -> { where('science_score >= ?', 75) }
   scope :with_research_registry_match, -> {
     where(id: ProjectExternalSoftwareRecord.research_registry_matches.select(:project_id))
@@ -239,7 +249,7 @@ class Project < ApplicationRecord
   }
   scope :should_sync, -> {
     where('last_synced_at IS NULL OR science_score IS NULL OR science_score > 0')
-      .or(with_research_registry_match).or(model_projects).or(operator_admitted)
+      .or(with_research_registry_match).or(model_projects).or(operator_admitted).where.not(url: nil)
   }
 
   def confirmed_external_identifier?
@@ -253,10 +263,16 @@ class Project < ApplicationRecord
   end
 
   def catalogued?
-    science_score.to_f >= SCIENCE_SCORE_THRESHOLD || catalogue_admitted?
+    science_score.to_f >= SCIENCE_SCORE_THRESHOLD || catalogue_admitted? || registry_catalogued?
+  end
+
+  def registry_catalogued?
+    registry_record_id.present? && Project.registry_catalogued.exists?(id)
   end
 
   def eligible_for_brief?
+    return false if url.nil?
+
     return true if model_project? || science_score.to_f.positive? || catalogue_admitted? || confirmed_external_identifier?
 
     Package.direct_scientific_dependencies
@@ -471,6 +487,10 @@ class Project < ApplicationRecord
   def repository_slug
     path = RepositoryUrlNormalizer.parse(repository_url)&.path
     path.to_s.split('/').last&.delete_suffix('.git').presence
+  end
+
+  def public_url
+    url || registry_record&.record_url
   end
 
   def repository_url

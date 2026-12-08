@@ -80,7 +80,7 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
       assert_equal 1, db.get_first_value("SELECT projects FROM field_coverage WHERE openalex_id = 'fields/31'")
       assert_equal 1, db.get_first_value("SELECT package_entries FROM registry_coverage WHERE registry = 'PyPI.ORG'")
       assert_equal 1, db.get_first_value("SELECT entries_without_purl FROM registry_coverage WHERE ecosystem = 'CONDA'")
-      assert_equal 2, db.get_first_value("PRAGMA user_version")
+      assert_equal 3, db.get_first_value("PRAGMA user_version")
       assert_equal 2, db.get_first_value("SELECT COUNT(*) FROM project_contexts")
       context = JSON.parse(db.get_first_value("SELECT data FROM project_contexts WHERE project_id = ?", project.id))
       assert_equal "Climate models", context.fetch("descriptions").sole.fetch("value")
@@ -98,7 +98,7 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
       assert_equal session.response.parsed_body, context
       metadata = db.execute("SELECT key, value FROM metadata").to_h.transform_values { |value| JSON.parse(value) }
       assert_equal result.fetch("snapshot_id"), metadata.fetch("snapshot_id")
-      assert_equal 2, metadata.fetch("schema_version")
+      assert_equal 3, metadata.fetch("schema_version")
       assert_equal 20, metadata.dig("selection", "minimum_science_score")
       assert_nil metadata.dig("selection", "limit")
       assert_equal "repeatable_read, read_only", metadata.fetch("source_isolation")
@@ -137,6 +137,25 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     capture_io { Rake::Task["search_seeds:export"].invoke }
     SQLite3::Database.new(ENV.fetch("OUTPUT")) do |db|
       assert_equal [project.id], db.execute("SELECT project_id FROM projects").flatten
+    end
+  end
+
+  test "a registry product and a namesake package keep their PostgreSQL project IDs in the clue export" do
+    wrapper = create(Project, url: "https://github.com/example/analysis-wrapper", science_score: 50,
+      packages: [{ "name" => "AnalysisKit", "purl" => "pkg:pypi/analysiskit" }])
+    SwmathImporter.new.sync_page([{ "id" => 91234, "name" => "AnalysisKit" }])
+    registry = ExternalSoftwareRecord.find_by!(source: "swmath", identifier: "91234")
+    product = registry.projects.sole
+    @records.push(product, registry)
+
+    capture_io { Rake::Task["search_seeds:export"].invoke }
+    SQLite3::Database.new(ENV.fetch("OUTPUT")) do |db|
+      clue, shared = db.get_first_row("SELECT id, shared_name FROM clues WHERE value = 'analysiskit'")
+      assert_equal 1, shared
+      assert_equal [[wrapper.id, wrapper.url], [product.id, nil]], db.execute(
+        "SELECT DISTINCT project_id, repository_url FROM clue_candidate_details WHERE clue_id = ? ORDER BY project_id", [clue])
+      assert_equal "registry_label", db.get_first_value(
+        "SELECT json_extract(name_evidence, '$.kind') FROM seeds WHERE project_id = ? AND source = 'external_software_records.metadata.name'", [product.id])
     end
   end
 
