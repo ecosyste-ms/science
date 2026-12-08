@@ -46,6 +46,74 @@ class RegistryProjectsTest < ActionDispatch::IntegrationTest
     assert_equal 2, response.parsed_body.fetch("projects").count { |row| row.fetch("repository_url").nil? }
   end
 
+  test "an existing repository is canonical in either import order and the former ID still works" do
+    %w[811 812 813].each_with_index do |id, index|
+      repository = Project.create!(url: "https://github.com/example/tool-#{id}", science_score: 0)
+      software = { "id" => id.to_i, "name" => "Tool #{id}" }
+      entity = item("Q6#{id}", software["name"], "P6830", id)
+      if index.zero?
+        SwmathImporter.new.sync_page([software])
+        former = ExternalSoftwareRecord.find_by!(source: "swmath", identifier: id).projects.sole
+      elsif index == 2
+        import_item(entity)
+        former = ExternalSoftwareRecord.find_by!(source: "wikidata", identifier: entity["id"]).projects.sole
+      end
+      entity["claims"].merge!(item(entity["id"], software["name"], "P1324", repository.url).fetch("claims"))
+      import_item(entity)
+      SwmathImporter.new.sync_page([software])
+      import_item(entity)
+      DiscoverExternalRepositoriesWorker.new.perform(10)
+
+      [ExternalSoftwareRecord.find_by!(source: "wikidata", identifier: entity["id"]),
+        ExternalSoftwareRecord.find_by!(source: "swmath", identifier: id)].each do |record|
+        assert_equal [repository.id], record.projects.ids
+      end
+      assert_predicate repository.reload, :catalogued?
+      SoftwareSearchIndexer.index(repository.id)
+      get "/api/v1/software/lookup", params: { kind: "name", q: software["name"] }
+      assert_equal [repository.id], response.parsed_body.fetch("projects").pluck("project_id")
+      next unless former
+
+      assert_equal repository.id, former.reload.canonical_project_id
+      assert_not Project.visible.exists?(former.id)
+      get project_path(former)
+      assert_response :success
+      assert_select "a[href=?]", repository.url
+      get api_v1_project_path(former, format: :json)
+      assert_equal repository.id, response.parsed_body.fetch("id")
+      get "/api/v1/projects/#{former.id}/search_context"
+      assert_equal repository.id, response.parsed_body.fetch("project_id")
+    end
+  end
+
+  test "a Wikidata item with two swMATH IDs cannot combine the two swMATH products" do
+    repository = Project.create!(url: "https://github.com/example/two-identifiers")
+    entity = item("Q6871", "Shared name", "P6830", "821")
+    entity["claims"]["P6830"] += item(entity["id"], "Shared name", "P6830", "822").dig("claims", "P6830")
+    entity["claims"].merge!(item(entity["id"], "Shared name", "P1324", repository.url).fetch("claims"))
+    import_item(entity)
+    ids = %w[821 822].map do |id|
+      SwmathImporter.new.sync_page([{ "id" => id.to_i, "name" => "Shared name" }])
+      ExternalSoftwareRecord.find_by!(source: "swmath", identifier: id).projects.sole.id
+    end
+    assert_equal 3, [repository.id, *ids].uniq.size
+  end
+
+  test "a registry link restored by unsupported repository discovery survives the next identical refresh" do
+    entity = item("Q880", "Application", "P6830", "817")
+    import_item(entity)
+    record = ExternalSoftwareRecord.find_by!(source: "wikidata", identifier: entity["id"])
+    id = record.projects.sole.id
+    %w[https://github.com/example/application https://unsupported.example/svn/application].each do |url|
+      entity["claims"].merge!(item(entity["id"], "Application", "P1324", url).fetch("claims"))
+      import_item(entity)
+      DiscoverExternalRepositoriesWorker.new.perform(10)
+    end
+    assert_equal [id], record.projects.reload.ids
+    import_item(entity)
+    assert_equal [id], record.projects.reload.ids
+  end
+
   test "an unsupported repository host leaves a catalogue project identified by its registry record" do
     entity = item("Q688", "Statistical Workbench", "P6830", "816")
     url = "https://svn.example.org/tools/statistical-workbench"

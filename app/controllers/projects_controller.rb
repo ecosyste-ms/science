@@ -2,7 +2,7 @@ class ProjectsController < ApplicationController
   def show
     @project = Project.visible
       .includes(:host, :owner_record, :catalogue_admission, { project_fields: :field }, papers: :mentions)
-      .find(params[:id])
+      .find_canonical(params[:id])
     @related_paper_links = @project.related_paper_links
     @registry_references = @project.project_external_software_records.registry_references
     @joss_publication_credits = if @project.joss_metadata.present?
@@ -13,7 +13,7 @@ class ProjectsController < ApplicationController
   end
 
   def export
-    @project = Project.visible.find(params[:id])
+    @project = Project.visible.find_canonical(params[:id])
     format = params[:format] || 'bibtex'
 
     exported_content = @project.export_citation(format: format)

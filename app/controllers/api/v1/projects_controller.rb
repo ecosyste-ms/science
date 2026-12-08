@@ -29,19 +29,19 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def swhids
-    project = Project.visible.select(:id, :url, :swhids).find(params[:id])
+    project = Project.visible.select(:id, :url, :swhids).find_canonical(params[:id])
     render json: ProjectSwhidEvidence.new(project)
   end
 
   def external_identifiers
-    project = Project.visible.select(:id).find(params[:id])
+    project = Project.visible.select(:id).find_canonical(params[:id])
     @pagy, links = pagy_countless(project.project_external_software_records
       .includes(:external_software_record).order(:id), limit_max: 100)
     render json: links
   end
 
   def show
-    @project = Project.visible.includes(:catalogue_admission, project_fields: :field).find(params[:id])
+    @project = Project.visible.includes(:catalogue_admission, project_fields: :field).find_canonical(params[:id])
   end
 
   def lookup
@@ -57,7 +57,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def ping
-    @project = Project.visible.find(params[:id])
+    @project = Project.visible.find_canonical(params[:id])
     @project.sync_async
     render json: { message: 'pong' }
   end
@@ -99,7 +99,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def search_context
-    project = ProjectSearchContext.scope.find(params[:id])
+    project = ProjectSearchContext.scope.find_canonical(params[:id])
     render json: ProjectSearchContext.new(project).as_json
   end
 end

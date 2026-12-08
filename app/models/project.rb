@@ -52,10 +52,11 @@ class Project < ApplicationRecord
     }
   end
 
-  validates :url, presence: true, unless: :registry_record_id?
+  validates :url, presence: true, unless: -> { registry_record_id? || canonical_project_id? }
   validates :url, uniqueness: { case_sensitive: false }, allow_nil: true
   validate :owner_not_hidden
 
+  belongs_to :canonical_project, class_name: "Project", optional: true
   belongs_to :registry_record, class_name: "ExternalSoftwareRecord", optional: true
   belongs_to :host, optional: true
   belongs_to :owner_record, class_name: 'Owner', foreign_key: 'owner_id', optional: true
@@ -162,7 +163,7 @@ class Project < ApplicationRecord
 
   # NOT EXISTS probes owners by primary key; NOT IN (subquery) scans every owner per query.
   scope :visible, -> {
-    where(<<~SQL.squish)
+    where(canonical_project_id: nil).where(<<~SQL.squish)
       projects.owner_id IS NULL OR NOT EXISTS (
         SELECT 1
         FROM owners
@@ -487,6 +488,11 @@ class Project < ApplicationRecord
   def repository_slug
     path = RepositoryUrlNormalizer.parse(repository_url)&.path
     path.to_s.split('/').last&.delete_suffix('.git').presence
+  end
+
+  def self.find_canonical(id)
+    resolved = unscoped.where(id: id).select("COALESCE(projects.canonical_project_id, projects.id)")
+    where(id: resolved).take!
   end
 
   def public_url

@@ -98,9 +98,7 @@ class ExternalRepositoryDiscovery
       if project.hidden_owner? || hidden_namespace?(url)
         result["status"] = "hidden"
       else
-        if single_repository && RegistryProject::SOURCES.include?(record.source)
-          registry_project = RegistryProject.new(record).repository_project
-        end
+        registry_project = RegistryProject.for(record)&.repository_project if single_repository
         project = if registry_project
           registry_project.update!(url: url)
           registry_project

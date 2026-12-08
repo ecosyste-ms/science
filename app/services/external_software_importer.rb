@@ -69,17 +69,20 @@ class ExternalSoftwareImporter
     end
   end
 
-  def project_links(record, entity, matches, existing, unsupported_repositories:)
+  def project_links(record, entity, matches, existing, registry, unsupported_repositories:)
     links = links_for(entity, matches).transform_values do |evidence|
       { relationship: relationship_for(entity), match_status: evidence.any? { |item| item[:ambiguous] } ? "ambiguous" : "matched", evidence: evidence }
     end
-    return links unless RegistryProject::SOURCES.include?(record.source)
+    return links unless registry
 
-    registry = RegistryProject.new(record)
-    if repository_statements(entity).empty? || unsupported_repositories
+    statements = repository_statements(entity)
+    if links.one? && links.values.first[:match_status] == "matched" &&
+        statements.map { |entry| matches.fetch(entry[:repository_url])[:normalized_url] }.uniq.one?
+      project = registry.existing_project(existing) unless registry.reconcile_repository(links.keys.first)
+    elsif statements.empty? || unsupported_repositories
       project = registry.resolve
     elsif existing.values.any? { |link| link.relationship == "software" }
-      project = registry.repository_project
+      project = registry.existing_project(existing)
     end
     if project
       proof = registry.evidence.merge(match_method: "registry_identifier", source_record_url: record.record_url)
@@ -89,8 +92,9 @@ class ExternalSoftwareImporter
   end
 
   def persist_links(record, entity, matches, unsupported_repositories: false)
+    registry = RegistryProject.for(record)
     existing = record.project_external_software_records.index_by(&:project_id)
-    links = project_links(record, entity, matches, existing, unsupported_repositories: unsupported_repositories)
+    links = project_links(record, entity, matches, existing, registry, unsupported_repositories: unsupported_repositories)
     rows = []
     links.each do |project_id, attributes|
       link = existing.delete(project_id) || ProjectExternalSoftwareRecord.new(project_id: project_id, external_software_record_id: record.id)
