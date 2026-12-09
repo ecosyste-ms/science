@@ -8,6 +8,12 @@ class ResearchOrganizationDomainMatcher
   SHARED_HOSTS = %w[linkedin.com twitter.com x.com facebook.com instagram.com youtube.com medium.com
     reddit.com discord.com discord.gg slack.com gitter.im t.me].freeze
   HOSTED_GOOGLE_SERVICES = %w[groups.google.com sites.google.com docs.google.com].freeze
+  HOSTED_GOOGLE_PATHS = {
+    "code.google.com" => "/p",
+    "scholar.google.com" => "/citations",
+    "chrome.google.com" => "/webstore/detail",
+    "play.google.com" => "/store/apps/details",
+  }.freeze
 
   @cache_mutex = Mutex.new
 
@@ -46,22 +52,31 @@ class ResearchOrganizationDomainMatcher
     end
 
     def domain_from_url(value)
-      return if value.blank?
+      website_domain_and_path(value).first
+    end
+
+    def website_domain_and_path(value)
+      return [nil, nil] if value.blank?
 
       text = value.to_s.strip
       uri = URI.parse(text.match?(/\Ahttps?:\/\//i) ? text : "https://#{text}")
-      normalize_domain(uri.host)
+      [normalize_domain(uri.host), uri.path]
     rescue URI::InvalidURIError
-      normalize_domain(text.sub(/\Ahttps?:\/\//i, "").split("/").first)
+      host, slash, rest = text.sub(/\Ahttps?:\/\//i, "").partition("/")
+      [normalize_domain(host), slash + rest.split(/[?#]/, 2).first.to_s]
     end
 
     def owner_website_domain(website, fallback: nil)
-      domain = domain_from_url(website)
+      domain, path = website_domain_and_path(website)
       return fallback unless domain
       return if host_in?(domain, HOSTED_GOOGLE_SERVICES)
-      return domain unless host_in?(domain, SHARED_HOSTS)
+      return domain if path.blank? || path == "/"
+      return if host_in?(domain, SHARED_HOSTS)
 
-      domain if website.strip.match?(%r{\A(?:https?://)?[^/?#]+/?(?:[?#].*)?\z}i)
+      prefix = HOSTED_GOOGLE_PATHS[domain]
+      return if prefix && (path == prefix || path.start_with?("#{prefix}/"))
+
+      domain
     end
 
     def host_in?(domain, hosts)

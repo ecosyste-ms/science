@@ -298,6 +298,33 @@ class ResearchOrganizationsRakeTest < ActiveSupport::TestCase
     assert_equal JHU, owner.owner_research_organizations.confirmed.sole.research_organization.ror_id
   end
 
+  test "backfill distinguishes Google hosted pages from product websites" do
+    create_research_organization_domain("google.com", source: "ror")
+    websites = %w[
+      http://code.google.com/p/nativelibs4java/
+      scholar.google.com/citations?user=091lFhYAAAAJ
+      https://chrome.google.com/webstore/detail/better-history/extension-id
+      https://play.google.com/store/apps/details?id=fr.free.nrw.commons
+    ]
+    owners = websites.map.with_index do |website, index|
+      Owner.create!(host: @host, login: "project-#{index}", kind: "organization", website: website)
+    end
+    controls = %w[https://developers.google.com/p/example https://play.google.com/store/apps/details-info
+      https://scholar.google.com/?next=/citations].map.with_index do |website, index|
+      Owner.create!(host: @host, login: "product-#{index}", kind: "organization", website: website)
+    end
+    import_records([record(OTHER, domains: ["google.com"])])
+    run_task("backfill")
+    owners.each do |owner|
+      assert_nil owner.reload.institutional_domain, owner.website
+      assert_empty owner.owner_research_organizations, owner.website
+    end
+    controls.each do |owner|
+      assert_equal "google.com", owner.reload.institutional_domain, owner.website
+      assert_equal OTHER, owner.owner_research_organizations.confirmed.sole.research_organization.ror_id
+    end
+  end
+
   test "domain matching respects label boundaries website fallback and hidden owners" do
     owners = %w[lab.jhu.edu notjhu.edu unknown.edu].map.with_index do |domain, index|
       Owner.create!(host: @host, login: "owner-#{index}", kind: "organization", website: "https://#{domain}")
