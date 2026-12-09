@@ -86,7 +86,7 @@ class Owner < ApplicationRecord
   def institutional_match
     return unless kind == 'organization'
 
-    ResearchOrganizationDomainMatcher.match(website_domain)
+    ResearchOrganizationDomainMatcher.match(ResearchOrganizationDomainMatcher.owner_website_domain(website))
   end
 
   def website_domain
@@ -98,9 +98,8 @@ class Owner < ApplicationRecord
   end
 
   def research_organization_classification
-    match = kind == 'organization' ? ResearchOrganizationDomainMatcher.match(website_domain) : nil
     {
-      institutional_domain: match&.fetch(:domain),
+      institutional_domain: institutional_match&.fetch(:domain),
     }
   end
 

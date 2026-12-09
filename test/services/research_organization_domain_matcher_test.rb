@@ -51,4 +51,20 @@ class ResearchOrganizationDomainMatcherTest < ActiveSupport::TestCase
   test "extracts a normalized domain from an owner website" do
     assert_equal "data.inbo.be", ResearchOrganizationDomainMatcher.domain_from_url("https://www.data.inbo.be/projects")
   end
+
+  test "only root URLs on shared hosts identify the host organization" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("Twitter.com/example", fallback: "twitter.com")
+    assert_nil matcher.owner_website_domain("https://uk.linkedin.com/in/example")
+    assert_equal "twitter.com", matcher.owner_website_domain("https://www.Twitter.com/?ref=org#about")
+    assert_equal "nottwitter.com", matcher.owner_website_domain("https://nottwitter.com/lab")
+  end
+
+  test "Google hosting services never identify Google" do
+    matcher = ResearchOrganizationDomainMatcher
+    %w[groups.google.com/g/example sites.google.com/ docs.google.com].each do |website|
+      assert_nil matcher.owner_website_domain(website, fallback: "google.com")
+    end
+    assert_equal "google.com", matcher.owner_website_domain("https://www.google.com/")
+  end
 end

@@ -5,6 +5,9 @@ class ResearchOrganizationDomainMatcher
   EMPTY_CACHE_DURATION = 5.minutes
   LABEL_PREFIXES = %w[univ- u- uni- tu- fh-].freeze
   LABEL_WORDS = %w[university college institute academia].freeze
+  SHARED_HOSTS = %w[linkedin.com twitter.com x.com facebook.com instagram.com youtube.com medium.com
+    reddit.com discord.com discord.gg slack.com gitter.im t.me].freeze
+  HOSTED_GOOGLE_SERVICES = %w[groups.google.com sites.google.com docs.google.com].freeze
 
   @cache_mutex = Mutex.new
 
@@ -50,6 +53,19 @@ class ResearchOrganizationDomainMatcher
       normalize_domain(uri.host)
     rescue URI::InvalidURIError
       normalize_domain(text.sub(/\Ahttps?:\/\//i, "").split("/").first)
+    end
+
+    def owner_website_domain(website, fallback: nil)
+      domain = domain_from_url(website)
+      return fallback unless domain
+      return if host_in?(domain, HOSTED_GOOGLE_SERVICES)
+      return domain unless host_in?(domain, SHARED_HOSTS)
+
+      domain if website.strip.match?(%r{\A(?:https?://)?[^/?#]+/?(?:[?#].*)?\z}i)
+    end
+
+    def host_in?(domain, hosts)
+      hosts.any? { |host| domain == host || domain.end_with?(".#{host}") }
     end
 
     def normalize_domain(domain)
