@@ -52,24 +52,29 @@ class ResearchOrganizationDomainMatcher
     end
 
     def domain_from_url(value)
-      website_domain_and_path(value).first
+      website_parts(value).first
     end
 
-    def website_domain_and_path(value)
-      return [nil, nil] if value.blank?
+    def website_parts(value)
+      return [] if value.blank?
 
       text = value.to_s.strip
       uri = URI.parse(text.match?(/\Ahttps?:\/\//i) ? text : "https://#{text}")
-      [normalize_domain(uri.host), uri.path]
+      [normalize_domain(uri.host), uri.path, uri.query, uri.fragment]
     rescue URI::InvalidURIError
-      host, slash, rest = text.sub(/\Ahttps?:\/\//i, "").partition("/")
-      [normalize_domain(host), slash + rest.split(/[?#]/, 2).first.to_s]
+      address, _, fragment = text.sub(/\Ahttps?:\/\//i, "").partition("#")
+      address, _, query = address.partition("?")
+      host, slash, path = address.partition("/")
+      [normalize_domain(host), slash + path, query, fragment]
     end
 
     def owner_website_domain(website, fallback: nil)
-      domain, path = website_domain_and_path(website)
+      domain, path, query, fragment = website_parts(website)
       return fallback unless domain
       return if host_in?(domain, HOSTED_GOOGLE_SERVICES)
+      return if domain.end_with?(".slack.com", ".medium.com")
+      return if %w[twitter.com facebook.com].include?(domain) && fragment.to_s.start_with?("!/", "/")
+      return if domain == "facebook.com" && query.to_s.match?(/(?:\A|&)id=\d+(?:&|\z)/)
       return domain if path.blank? || path == "/"
       return if host_in?(domain, SHARED_HOSTS)
 

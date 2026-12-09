@@ -298,6 +298,19 @@ class ResearchOrganizationsRakeTest < ActiveSupport::TestCase
     assert_equal JHU, owner.owner_research_organizations.confirmed.sole.research_organization.ror_id
   end
 
+  test "saving a shared profile clears the institutional domain and supersedes the ROR link" do
+    create_research_organization_domain("twitter.com", source: "ror")
+    import_records([record(OTHER, domains: ["twitter.com"])])
+    owner = Owner.create!(host: @host, login: "example", kind: "organization", website: "https://twitter.com/")
+    link = owner.owner_research_organizations.confirmed.sole
+    assert_equal "twitter.com", owner.institutional_domain
+
+    owner.update!(website: "https://twitter.com/#!/example")
+    assert_nil owner.reload.institutional_domain
+    assert_equal "superseded", link.reload.match_status
+    assert_empty owner.owner_research_organizations.confirmed
+  end
+
   test "backfill distinguishes Google hosted pages from product websites" do
     create_research_organization_domain("google.com", source: "ror")
     websites = %w[

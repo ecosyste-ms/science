@@ -67,4 +67,22 @@ class ResearchOrganizationDomainMatcherTest < ActiveSupport::TestCase
     end
     assert_equal "google.com", matcher.owner_website_domain("https://www.google.com/")
   end
+
+  test "tenant homepages do not identify Slack or Medium" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("https://myproject.slack.com/", fallback: "slack.com")
+    assert_nil matcher.owner_website_domain("someuser.medium.com")
+    assert_equal "slack.com", matcher.owner_website_domain("https://www.slack.com/")
+    assert_equal "medium.com", matcher.owner_website_domain("https://medium.com")
+    assert_equal "engineering.linkedin.com", matcher.owner_website_domain("https://engineering.linkedin.com/")
+  end
+
+  test "legacy social profile URLs do not identify the provider" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("https://twitter.com/#!/example")
+    assert_nil matcher.owner_website_domain("www.facebook.com/#!/pages/Example/123")
+    assert_nil matcher.owner_website_domain("https://www.facebook.com/?ref=org&id=123#about")
+    assert_equal "facebook.com", matcher.owner_website_domain("https://facebook.com/?ref=org#about")
+    assert_equal "twitter.com", matcher.owner_website_domain("https://twitter.com/?id=123")
+  end
 end
