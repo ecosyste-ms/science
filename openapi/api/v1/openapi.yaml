@@ -853,6 +853,14 @@ paths:
                   project_id: {type: integer}
                   repository_url: {type: string}
                   status: {type: string}
+                  reason:
+                    type: string
+                    nullable: true
+                    description: Present for an unsupported calculation, such as unsupported_object_format.
+                  object_format:
+                    type: string
+                    nullable: true
+                    description: Git object format of the scanned checkout, such as sha1 or sha256.
                   observed_commit: {type: string, nullable: true}
                   attempted_at: {type: string, format: date-time, nullable: true}
                   objects: {type: array, items: {type: object}}

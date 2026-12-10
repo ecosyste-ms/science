@@ -110,6 +110,25 @@ class Api::V1::ProjectSwhidsTest < ActionDispatch::IntegrationTest
     assert_not_requested :any, /archive\.softwareheritage\.org/
   end
 
+  test "unsupported object formats expose their reason without object archive evidence" do
+    commit = "a" * 64
+    project = Project.create!(url: "https://github.com/evidence/sha256", swhids: {
+      "status" => "unsupported", "reason" => "unsupported_object_format", "object_format" => "sha256",
+      "commit" => commit, "attempted_at" => "2026-12-03T12:00:00Z"
+    })
+
+    get "/api/v1/projects/#{project.id}/swhids"
+
+    assert_response :success
+    body = response.parsed_body
+    assert_equal "unsupported", body.fetch("status")
+    assert_equal "unsupported_object_format", body.fetch("reason")
+    assert_equal "sha256", body.fetch("object_format")
+    assert_equal commit, body.fetch("observed_commit")
+    assert body.fetch("objects").all? { |object| object["status"] == "unchecked" && object["swhid"].nil? }
+    assert body.fetch("objects").all? { |object| object.dig("archive", "status") == "unchecked" }
+  end
+
   test "unscanned projects are unchecked and hidden projects return not found" do
     project = Project.create!(url: "https://github.com/evidence/unchecked")
     get "/api/v1/projects/#{project.id}/swhids"

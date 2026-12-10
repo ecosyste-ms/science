@@ -7,7 +7,8 @@ class ProjectSwhidEvidence
     data = @project.swhids || {}
     {
       project_id: @project.id, repository_url: @project.url,
-      status: data.fetch("status", "unchecked"),
+      status: data.fetch("status", "unchecked"), reason: data["reason"],
+      object_format: data["object_format"],
       observed_commit: data["commit"], attempted_at: data["attempted_at"],
       objects: %w[revision directory].map do |type|
         object = data[type] || {}

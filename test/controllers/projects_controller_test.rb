@@ -478,6 +478,23 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "/tmp/science-swhid"
   end
 
+  test "show reports an unsupported Git object format" do
+    @project.update!(last_synced_at: Time.current, swhids: {
+      "status" => "unsupported", "reason" => "unsupported_object_format", "object_format" => "sha256",
+      "commit" => "a" * 64, "origin" => @project.url, "attempted_at" => "2026-12-03T12:00:00Z"
+    })
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "#project-repository-swhids" do
+      assert_select ".alert-info", text: "SWHID v1 does not support the sha256 Git object format."
+      assert_select "[data-role='swhid-revision']", text: "Unavailable"
+      assert_select "[data-role='swhid-directory']", text: "Unavailable"
+      assert_select "code", text: "a" * 64
+    end
+  end
+
   test "show retains a successful revision when directory calculation fails" do
     result = swhid_result
     result["status"] = "error"

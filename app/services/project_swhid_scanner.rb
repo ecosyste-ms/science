@@ -10,6 +10,14 @@ class ProjectSwhidScanner
 
     commit = @calculator.run(["git", "-C", checkout, "rev-parse", "HEAD"]).strip
     result["commit"] = commit
+    object_format = @calculator.run(["git", "-C", checkout, "rev-parse", "--show-object-format"]).strip
+    result["object_format"] = object_format
+    unless object_format == "sha1"
+      result["status"] = "unsupported"
+      result["reason"] = "unsupported_object_format"
+      return result
+    end
+
     result["revision"] = @calculator.calculate(type: "revision", path: checkout, ref: commit, origin: origin)
     result["directory"] = @calculator.calculate(type: "directory", path: checkout, origin: origin)
     result["metadata"] = metadata_evidence(checkout, commit, origin)
