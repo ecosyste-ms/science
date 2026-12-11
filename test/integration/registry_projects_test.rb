@@ -103,6 +103,63 @@ class RegistryProjectsTest < ActionDispatch::IntegrationTest
     assert_not Project.exists?(former.id)
   end
 
+  test "a repository URL that redirects to an existing project leaves the registry project as its alias" do
+    existing = Project.create!(url: "https://github.com/example/new-tool", science_score: 0)
+    entity = item("Q6841", "Old Tool", "P6830", "841")
+    import_item(entity)
+    record = ExternalSoftwareRecord.find_by!(source: "wikidata", identifier: "Q6841")
+    former = record.projects.sole
+    old_url = "https://github.com/example/old-tool"
+    entity["claims"].merge!(item("Q6841", "Old Tool", "P1324", old_url).fetch("claims"))
+    import_item(entity)
+    DiscoverExternalRepositoriesWorker.new.perform(10)
+    assert_equal old_url, former.reload.url
+
+    stub_request(:get, old_url).to_return(status: 301, headers: { "Location" => existing.url })
+    stub_request(:get, existing.url).to_return(status: 200)
+    former.sync
+
+    assert_equal existing.id, former.reload.canonical_project_id
+    assert_nil former.url
+    assert_equal record.id, existing.reload.registry_record_id
+    assert_equal [existing.id], record.projects.reload.ids
+    assert_predicate existing, :catalogued?
+    get project_path(former)
+    assert_response :success
+    assert_select "a[href=?]", existing.url
+  end
+
+  test "registry projects created separately for one product merge when a shared swMATH ID appears" do
+    entity = item("Q6851", "Paired Stats", "P31", { "id" => RegistryProject::STATISTICAL_PACKAGE })
+    import_item(entity)
+    wikidata = ExternalSoftwareRecord.find_by!(source: "wikidata", identifier: "Q6851")
+    first = wikidata.projects.sole
+    software = { "id" => 851, "name" => "Paired Stats" }
+    SwmathImporter.new.sync_page([software])
+    swmath = ExternalSoftwareRecord.find_by!(source: "swmath", identifier: "851")
+    second = swmath.projects.sole
+    assert_not_equal first.id, second.id
+
+    entity["claims"].merge!(item("Q6851", "Paired Stats", "P6830", "851").fetch("claims"))
+    import_item(entity)
+    SwmathImporter.new.sync_page([software])
+    import_item(entity)
+
+    assert_equal [first.id], wikidata.projects.reload.ids
+    assert_equal [first.id], swmath.projects.reload.ids
+    assert_equal first.id, second.reload.canonical_project_id
+    assert_predicate first.reload, :catalogued?
+    get api_v1_project_path(second, format: :json)
+    assert_equal first.id, response.parsed_body.fetch("id")
+  end
+
+  test "a refused registry record destroy inside a transaction keeps its project links" do
+    SwmathImporter.new.sync_page([{ "id" => 861, "name" => "Kept Links" }])
+    record = ExternalSoftwareRecord.find_by!(source: "swmath", identifier: "861")
+    ExternalSoftwareRecord.transaction { assert_not record.destroy }
+    assert_equal 1, record.project_external_software_records.count
+  end
+
   test "a Wikidata item with two swMATH IDs cannot combine the two swMATH products" do
     repository = Project.create!(url: "https://github.com/example/two-identifiers")
     entity = item("Q6871", "Shared name", "P6830", "821")

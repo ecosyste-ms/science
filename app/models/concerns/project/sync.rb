@@ -83,7 +83,7 @@ module Project::Sync
       end
     else
       run_sync_stage(stage_durations, :check_url) { check_url }
-      return unless self.persisted?
+      return unless persisted? && url
       run_sync_stage(stage_durations, :fetch_repository) { fetch_repository }
       run_sync_stage(stage_durations, :find_or_create_host) { find_or_create_host }
       run_sync_stage(stage_durations, :fetch_owner) { fetch_owner }
@@ -165,7 +165,7 @@ module Project::Sync
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
     puts "Duplicate url #{url}"
     puts e.class
-    destroy
+    registry_record_id? ? RegistryProject.redirected(self, response.env.url.to_s) : destroy
   rescue
     puts "Error checking url for #{url}"
   end

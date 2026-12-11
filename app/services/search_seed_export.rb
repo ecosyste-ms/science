@@ -107,7 +107,8 @@ class SearchSeedExport
           projects = ProjectSearchSeeds.scope(Project.where(id: batch)).select(*ProjectSearchContext::PROJECT_COLUMNS)
             .preload(direct_project_dependencies: { package: :package_registry }, project_fields: :field).to_a
           years = SearchSeedYear.new(projects)
-          registry_ids = projects.select { |project| project.registry_record_id.nil? && project.science_score < Project::SCIENCE_SCORE_THRESHOLD }.map(&:id)
+          catalogued = Project.registry_catalogued.where(id: batch).pluck(:id).to_set
+          registry_ids = projects.reject { |project| catalogued.include?(project.id) || project.science_score >= Project::SCIENCE_SCORE_THRESHOLD }.map(&:id)
           links = registry_links.where(project_id: registry_ids).preload(:external_software_record).order(:id).group_by(&:project_id)
           projects.each { |project| write_project(project, years: years, registry_links: links[project.id]) }
           count += projects.length

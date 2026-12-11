@@ -30,4 +30,15 @@ class ExternalSoftwareCatalogueProjectsTest < ActiveSupport::TestCase
     Rake::Task["external_software:catalogue_projects"].invoke
     assert_equal [project.id], record.projects.reload.ids
   end
+
+  test "a record whose refresh failed is catalogued from its stored unsupported discovery result" do
+    url = "https://svn.example.org/tools/stored"
+    record = stored_record("904", { "id" => 904, "name" => "Stored Suite", "source_code" => url }, status: "error")
+    record.update!(discovery_result: { "repositories" => [{ "url" => url, "status" => "unsupported" }] })
+
+    Rake::Task["external_software:catalogue_projects"].invoke
+    project = record.projects.sole
+    assert_nil project.url
+    assert_predicate project, :catalogued?
+  end
 end

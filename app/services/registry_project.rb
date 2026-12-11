@@ -25,6 +25,20 @@ class RegistryProject
     new(record, proof) if proof
   end
 
+  # The project's repository URL redirects to one another project already holds.
+  def self.redirected(project, url)
+    Project.transaction do
+      project.restore_attributes
+      project.update!(url: nil)
+      target = Project.visible.find_by(url: url)
+      registry = self.for(project.registry_record)
+      next unless target && registry&.reconcile(target.id)
+
+      link = project.project_external_software_records.find_by(external_software_record_id: project.registry_record_id)
+      link&.update!(project: target) unless target.project_external_software_records.exists?(external_software_record_id: project.registry_record_id)
+    end
+  end
+
   attr_reader :evidence
 
   def initialize(record, proof)
@@ -81,7 +95,8 @@ class RegistryProject
     end
 
     projects = anchored_project_ids
-    return if projects.many?
+    projects = [merge_registry_projects].compact if projects.many?
+    return if projects.empty? && Project.where(registry_record_id: ids).exists?
     project = projects.empty? ? Project.new(registry_record: @record, science_score: 0) : Project.find(projects.first)
     return if project.hidden_owner?
     if project.registry_record_id == @record.id && project.url.nil?
@@ -120,16 +135,36 @@ class RegistryProject
         former.update!(canonical_project: repository, registry_record_id: nil)
         attach_registry_record(repository, record_id)
       end
-      former.project_external_software_records.where(relationship: "software", external_software_record_id: ids)
-        .where.not(external_software_record_id: @record.id).each do |link|
-          if repository.project_external_software_records.exists?(external_software_record_id: link.external_software_record_id)
-            link.destroy!
-          else
-            link.update!(project: repository)
-          end
-        end
+      move_identity(former, repository)
     end
     true
+  end
+
+  # Two records for one product can each hold a project before a shared identifier links them.
+  def merge_registry_projects
+    anchors = Project.where(registry_record_id: ids).order(:id).lock.to_a
+    return unless anchors.all? { |project| project.url.nil? && project.canonical_project_id.nil? }
+    return if ProjectExternalSoftwareRecord.where(project: anchors, match_status: "matched")
+      .where.not(external_software_record_id: ids).exists?
+
+    kept, *former_projects = anchors
+    former_projects.each do |former|
+      former.update!(canonical_project: kept)
+      move_identity(former, kept)
+    end
+    kept.id
+  end
+
+  def move_identity(former, target)
+    Project.where(canonical_project_id: former.id).update_all(canonical_project_id: target.id)
+    former.project_external_software_records.where(relationship: "software", external_software_record_id: ids)
+      .where.not(external_software_record_id: @record.id).each do |link|
+        if target.project_external_software_records.exists?(external_software_record_id: link.external_software_record_id)
+          link.destroy!
+        else
+          link.update!(project: target)
+        end
+      end
   end
 
   def anchored_project_ids
