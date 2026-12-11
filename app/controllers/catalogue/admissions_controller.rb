@@ -4,7 +4,7 @@ class Catalogue::AdmissionsController < ApplicationController
 
   def index
     if params[:project_id].present?
-      project = Project.visible.find(params[:project_id])
+      project = Project.visible.find_canonical(params[:project_id])
       return redirect_to project_admission_path(project)
     end
     scope = Catalogue::Admission.includes(:project).order(reviewed_at: :desc, id: :desc)
@@ -36,7 +36,7 @@ class Catalogue::AdmissionsController < ApplicationController
   end
 
   def load_project
-    @project = Project.visible.includes(:catalogue_admission).find(params[:project_id])
+    @project = Project.visible.includes(:catalogue_admission).find_canonical(params[:project_id])
     @stored_admission = @project.catalogue_admission
   end
 end

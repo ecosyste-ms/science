@@ -47,8 +47,9 @@ class ExternalRepositoryDiscovery
     fingerprint = evidence_fingerprint(record)
     changed = record.discovery_result["fingerprint"] != fingerprint
     created_ids = Array(record.discovery_result["created_project_ids"])
-    candidates = matches.values.group_by { |entry| entry[:normalized_url] }.map do |url, entries|
-      discover_repository(url, entries, record, changed, created_ids)
+    repositories = matches.values.group_by { |entry| entry[:normalized_url] }
+    candidates = repositories.map do |url, entries|
+      discover_repository(url, entries, record, changed, created_ids, single_repository: repositories.one?)
     end
     if homepage
       candidate = if resolved
@@ -60,7 +61,12 @@ class ExternalRepositoryDiscovery
       candidates << candidate.merge("source_field" => "homepage", "source_url" => homepage.url)
     end
     # Resolve again after inserts so every original statement retains its provenance.
-    importer.persist_links(record, record.metadata, importer.repository_matches([record.metadata]))
+    refreshed_matches = importer.repository_matches([record.metadata])
+    if RegistryProject::SOURCES.include?(record.source) && candidates.any? && candidates.all? { |candidate| candidate["status"] == "unsupported" }
+      importer.persist_links(record, record.metadata, refreshed_matches, unsupported_repositories: true)
+    else
+      importer.persist_links(record, record.metadata, refreshed_matches)
+    end
     result = { "fingerprint" => fingerprint, "repositories" => candidates,
       "created_project_ids" => created_ids.uniq }
     unresolved = candidates.any? { |candidate| %w[unsupported ambiguous hidden].include?(candidate["status"]) }
@@ -69,7 +75,7 @@ class ExternalRepositoryDiscovery
     result
   end
 
-  def discover_repository(url, entries, record, changed, created_ids)
+  def discover_repository(url, entries, record, changed, created_ids, single_repository: false)
     projects = entries.flat_map { |entry| entry[:matches] }.pluck(:project).uniq { |project| project.fetch("id") }
     result = { "url" => url, "project_ids" => projects.pluck("id") }
     if projects.size > 1
@@ -92,7 +98,13 @@ class ExternalRepositoryDiscovery
       if project.hidden_owner? || hidden_namespace?(url)
         result["status"] = "hidden"
       else
-        project = Project.create_or_find_by!(url: url)
+        registry_project = RegistryProject.for(record)&.repository_project if single_repository
+        project = if registry_project
+          registry_project.update!(url: url)
+          registry_project
+        else
+          Project.create_or_find_by!(url: url)
+        end
         result["status"] = project.previously_new_record? ? "created" : "existing"
         result["project_ids"] = [project.id]
         created_ids << project.id if result["status"] == "created"

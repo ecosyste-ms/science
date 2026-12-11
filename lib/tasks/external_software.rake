@@ -1,4 +1,25 @@
 namespace :external_software do
+  desc "Catalogue stored Wikidata and swMATH software projects"
+  task catalogue_projects: :environment do
+    importers = { "wikidata" => WikidataImporter.new, "swmath" => SwmathImporter.new }
+    SoftwareRegistryReferences.available.where(source: importers.keys).find_each do |record|
+      record.with_lock do
+        next unless %w[ok error].include?(record.status) && record.retrieved_at
+        importer = importers.fetch(record.source)
+        unsupported, others = record.discovery_result.fetch("repositories", []).partition { |candidate| candidate["status"] == "unsupported" }
+        if importer.repository_statements(record.metadata).empty?
+          importer.persist_links(record, record.metadata, {})
+        elsif unsupported.any? && record.status == "ok"
+          record.update!(next_discovery_at: Time.current)
+        elsif unsupported.any? && others.empty?
+          # Discovery only runs for records whose last refresh succeeded.
+          matches = importer.repository_matches([record.metadata])
+          importer.persist_links(record, record.metadata, matches, unsupported_repositories: true)
+        end
+      end
+    end
+  end
+
   desc "Queue cached repository discovery (LIMIT=100, maximum 100)"
   task discover: :environment do
     limit = Integer(ENV.fetch("LIMIT", "100"), 10)

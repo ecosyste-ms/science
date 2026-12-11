@@ -1,4 +1,6 @@
 class ExternalSoftwareRecord < ApplicationRecord
+  # Declared first so a refused destroy leaves the project links in place.
+  has_one :registry_project, class_name: "Project", foreign_key: :registry_record_id, dependent: :restrict_with_error
   has_many :project_external_software_records, dependent: :delete_all
   has_many :projects, through: :project_external_software_records
 

@@ -2,8 +2,8 @@
 <div class="container-md">
   <p><%= link_to "Catalogue decisions", catalogue_admissions_path %></p>
   <h1 class="h3">Catalogue admission</h1>
-  <p><%= link_to @project.name.presence || @project.url, project_path(@project) %></p>
-  <p><%= link_to @project.url, @project.url, rel: "noopener noreferrer" %></p>
+  <p><%= link_to @project.name.presence || @project.public_url, project_path(@project) %></p>
+  <p><%= link_to @project.public_url, @project.public_url, rel: "noopener noreferrer" %></p>
   <p>Science Score: <%= @project.science_score || "Not scored" %>. Currently in the scientific catalogue: <%= @project.catalogued? ? "Yes" : "No" %>.</p>
   <p>Approval admits this project without changing its Science Score. Deferral or rejection removes operator admission and leaves the normal score rules in effect.</p>
   <p>Check scientific purpose, delivered implementation and repository identity. Record setup and maintenance limitations as caveats. Reasons are public; cite repository or publication evidence.</p>

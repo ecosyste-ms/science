@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_170100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_160100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -837,8 +837,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_170100) do
     t.integer "vote_score", default: 0
     t.json "works", default: {}
     t.text "zenodo"
+    t.bigint "registry_record_id"
+    t.bigint "canonical_project_id"
     t.index "((joss_metadata ->> 'doi'::text))", name: "index_projects_on_joss_doi", where: "(joss_metadata IS NOT NULL)"
     t.index ["author_identities_index_version", "id"], name: "index_projects_on_author_identity_version", where: "((science_score >= (20)::double precision) AND ((citation_authors_source_digest IS NOT NULL) OR (contributors_source_digest IS NOT NULL) OR (joss_publication_source_digest IS NOT NULL) OR (author_identities_source_digest IS NOT NULL)))"
+    t.index ["canonical_project_id"], name: "index_projects_on_canonical_project_id", where: "(canonical_project_id IS NOT NULL)"
     t.index ["category", "sub_category"], name: "index_projects_on_category_and_sub_category", where: "((category IS NOT NULL) AND (sub_category IS NOT NULL))"
     t.index ["citation_authors_index_version", "id"], name: "index_projects_on_citation_author_version", where: "((science_score >= (20)::double precision) AND ((citation_file ~ '^[[:space:]]*cff-version:'::text) OR ((NULLIF(citation_file, ''::text) IS NOT NULL) AND ((repository #>> '{metadata,files,citation}'::text[]) ~* '[.]cff$'::text)) OR (citation_authors_source_digest IS NOT NULL)))"
     t.index ["collection_id"], name: "index_projects_on_collection_id"
@@ -859,12 +862,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_170100) do
     t.index ["last_synced_at", "id"], name: "index_projects_on_sync_schedule", order: { last_synced_at: "NULLS FIRST" }
     t.index ["name"], name: "index_projects_on_search_name", opclass: :gin_trgm_ops, where: "(science_score > (0)::double precision)", using: :gin
     t.index ["owner_id"], name: "index_projects_on_owner_id"
+    t.index ["registry_record_id"], name: "index_projects_on_registry_record_id", unique: true, where: "(registry_record_id IS NOT NULL)"
     t.index ["reviewed"], name: "index_projects_on_reviewed"
     t.index ["science_score"], name: "index_projects_on_science_score"
     t.index ["search_identifiers"], name: "index_projects_on_search_identifiers", opclass: :jsonb_path_ops, using: :gin
     t.index ["search_names"], name: "index_projects_on_search_names", opclass: :gin_trgm_ops, using: :gin
     t.index ["url"], name: "index_projects_on_search_url", opclass: :gin_trgm_ops, where: "(science_score > (0)::double precision)", using: :gin
     t.index ["url"], name: "index_projects_on_url", unique: true
+    t.check_constraint "canonical_project_id IS NULL OR url IS NULL AND canonical_project_id <> id", name: "registry_project_alias"
   end
 
   create_table "releases", force: :cascade do |t|
@@ -1030,6 +1035,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_170100) do
   add_foreign_key "project_papers", "papers"
   add_foreign_key "project_papers", "projects"
   add_foreign_key "project_repository_aliases", "projects"
+  add_foreign_key "projects", "external_software_records", column: "registry_record_id"
+  add_foreign_key "projects", "projects", column: "canonical_project_id"
   add_foreign_key "research_organization_relationships", "research_organization_imports"
   add_foreign_key "research_organizations", "research_organization_imports", column: "current_import_id"
   add_foreign_key "research_organizations", "research_organization_imports", column: "pending_import_id"

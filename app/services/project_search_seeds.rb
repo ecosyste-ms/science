@@ -1,6 +1,6 @@
 class ProjectSearchSeeds
   PROJECT_COLUMNS = %i[
-    id name url repository packages citation_file codemeta zenodo joss_metadata
+    id name url registry_record_id repository packages citation_file codemeta zenodo joss_metadata
     science_score updated_at last_synced_at release_sync_state
   ].freeze
 
@@ -66,7 +66,7 @@ class ProjectSearchSeeds
     seeds.concat(codemeta_seeds)
     seeds.concat(zenodo_seeds)
     seeds.concat(external_identifier_seeds)
-    seeds.concat(wikidata_name_seeds)
+    seeds.concat(registry_name_seeds)
     joss = project.joss_metadata.is_a?(Hash) ? project.joss_metadata : {}
     seeds.concat(doi_seeds(joss["doi"], "joss_metadata.doi", "publication"))
     seeds.compact.uniq
@@ -99,7 +99,7 @@ class ProjectSearchSeeds
   end
 
   def confirmed_software_links
-    project.project_external_software_records.select do |link|
+    project.project_external_software_records.sort_by(&:id).select do |link|
       record = link.external_software_record
       link.match_status.casecmp?("matched") && SoftwareIdentifier::SCHEMES.include?(record.source.downcase) &&
         %w[ok error].include?(record.status.downcase) && record.retrieved_at &&
@@ -107,10 +107,15 @@ class ProjectSearchSeeds
     end
   end
 
-  def wikidata_name_seeds
-    confirmed_software_links.select { |link| link.external_software_record.source.casecmp?("wikidata") }.flat_map do |link|
+  def registry_name_seeds
+    confirmed_software_links.flat_map do |link|
       record = link.external_software_record
       next [] unless record.metadata.is_a?(Hash)
+
+      if record.source == "swmath"
+        next [registry_name_seed(link, record.metadata["name"], "external_software_records.metadata.name", "registry_label")].compact
+      end
+      next [] unless record.source.casecmp?("wikidata")
 
       %w[labels aliases].flat_map do |field|
         translations = record.metadata[field]
@@ -121,23 +126,25 @@ class ProjectSearchSeeds
             next unless item.is_a?(Hash)
 
             source = "external_software_records.metadata.#{field}.#{language}"
-            entry = seed("name", item["value"], source)
-            next unless entry
-
-            entry.merge(name_evidence: {
-              kind: field == "labels" ? "registry_label" : "registry_alias", source: source,
-              value: entry[:value], language: language, scheme: "wikidata",
-              external_software_record_id: record.id, project_external_software_record_id: link.id,
-              record_url: record.record_url, relationship: link.relationship, evidence: link.evidence,
-              retrieved_at: record.retrieved_at, source_status: record.status,
-            })
+            registry_name_seed(link, item["value"], source, field == "labels" ? "registry_label" : "registry_alias", language)
           end
         end
       end
     end
   end
 
+  def registry_name_seed(link, value, source, kind, language = nil)
+    entry = seed("name", value, source)
+    return unless entry
+
+    evidence = identifier_evidence(link).merge(kind: kind, source: source, value: entry[:value])
+    evidence[:language] = language if language
+    entry.merge(name_evidence: evidence)
+  end
+
   def repository_alias_seeds(repository)
+    return [] unless project.repository_url
+
     host = URI.parse(project.repository_url).host
     previous_names = repository["previous_names"]
     urls = if previous_names.is_a?(Array)

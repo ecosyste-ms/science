@@ -1,5 +1,5 @@
 PRAGMA foreign_keys = ON;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE metadata (
   key TEXT PRIMARY KEY,
@@ -8,7 +8,7 @@ CREATE TABLE metadata (
 
 CREATE TABLE projects (
   project_id INTEGER PRIMARY KEY,
-  repository_url TEXT NOT NULL,
+  repository_url TEXT,
   science_score REAL NOT NULL,
   updated_at TEXT NOT NULL,
   last_synced_at TEXT,

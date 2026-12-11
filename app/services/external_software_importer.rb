@@ -63,20 +63,42 @@ class ExternalSoftwareImporter
       end
 
       record.next_discovery_at = Time.current if discovery_due_on_import?(record, entity)
-      persist_links(record, entity, matches)
       record.update!(metadata: entity, status: "ok", retrieved_at: started_at, attempted_at: started_at,
         last_error: nil, next_refresh_at: 30.days.from_now, collection_url: collection_url, concept_identifier: concept_identifier)
+      persist_links(record, entity, matches)
     end
   end
 
-  def persist_links(record, entity, matches)
-    links = links_for(entity, matches)
+  def project_links(record, entity, matches, existing, registry, unsupported_repositories:)
+    links = links_for(entity, matches).transform_values do |evidence|
+      { relationship: relationship_for(entity), match_status: evidence.any? { |item| item[:ambiguous] } ? "ambiguous" : "matched", evidence: evidence }
+    end
+    return links unless registry
+
+    statements = repository_statements(entity)
+    if links.one? && links.values.first[:match_status] == "matched" &&
+        statements.map { |entry| matches.fetch(entry[:repository_url])[:normalized_url] }.uniq.one?
+      project = registry.existing_project(existing) unless registry.reconcile_repository(links.keys.first)
+    elsif statements.empty? || unsupported_repositories
+      project = registry.resolve
+    elsif existing.values.any? { |link| link.relationship == "software" }
+      project = registry.existing_project(existing)
+    end
+    if project
+      proof = registry.evidence.merge(match_method: "registry_identifier", source_record_url: record.record_url)
+      links[project.id] ||= { relationship: "software", match_status: "matched", evidence: [proof] }
+    end
+    links
+  end
+
+  def persist_links(record, entity, matches, unsupported_repositories: false)
+    registry = RegistryProject.for(record)
     existing = record.project_external_software_records.index_by(&:project_id)
+    links = project_links(record, entity, matches, existing, registry, unsupported_repositories: unsupported_repositories)
     rows = []
-    links.each do |project_id, evidence|
+    links.each do |project_id, attributes|
       link = existing.delete(project_id) || ProjectExternalSoftwareRecord.new(project_id: project_id, external_software_record_id: record.id)
-      link.assign_attributes(relationship: relationship_for(entity),
-        match_status: evidence.any? { |item| item[:ambiguous] } ? "ambiguous" : "matched", evidence: evidence)
+      link.assign_attributes(attributes)
       next unless link.changed?
       rows << link.attributes.slice("project_id", "external_software_record_id", "relationship", "match_status", "evidence")
         .merge("created_at" => link.created_at || Time.current, "updated_at" => Time.current)
@@ -88,7 +110,7 @@ class ExternalSoftwareImporter
     QueryBatch.each(existing.values.map(&:id), arguments_per_row: 1, fixed_arguments: 1) do |ids|
       record.project_external_software_records.where(id: ids).delete_all
     end
-    project_ids = (links.keys + existing.keys).uniq
+    project_ids = (rows.pluck("project_id") + existing.keys).uniq
     ActiveRecord.after_all_transactions_commit do
       project_ids.each { |project_id| IndexSoftwareSearchWorker.perform_async(project_id) }
     end

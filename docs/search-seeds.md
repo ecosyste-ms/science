@@ -2,7 +2,11 @@
 
 `GET /api/v1/projects/search_seeds` returns names and identifiers for finding software candidates in paper text. Each seed retains its source and its connection to a Science project or registry package, so a detector can resolve a hit back to software metadata. Those identities also provide a basis for later integrations with OpenAlex's paper–software mention data.
 
-The endpoint reads stored metadata without making upstream requests. It includes visible projects with a Science Score of at least 20 or an accepted operator admission, including archived projects and projects without registry packages. Dependencies and incidental README references are excluded from the seed set. Science Score describes the project's scientific relevance; it does not measure confidence in a text match.
+The endpoint reads stored metadata without making upstream requests. It includes visible projects with a Science Score of at least 20, an accepted operator admission, or a confirmed identity as a registry-backed research software project. Dependencies and incidental README references are excluded from the seed set. Science Score describes the project's scientific relevance; it does not measure confidence in a text match.
+
+The Wikidata and swMATH importers can create a project when the source supplies a software name and has no repository statement, or when repository discovery reports only unsupported URLs. Wikidata items qualify through an explicit swMATH ID or a direct statistical-package classification. A single, unambiguous swMATH ID can link records from both sources to the same project. Run `bin/rails external_software:catalogue_projects` to create projects for records already in PostgreSQL that have no repository statement, or whose stored discovery result lists only unsupported URLs. The task leaves records with other repository statements to repository discovery.
+
+If a registry record later identifies a repository already in the catalogue, search results and clue exports use the repository’s project ID. Requests for the former registry project ID return the canonical project on the project page and in the API.
 
 ## Requests and pagination
 
@@ -25,7 +29,7 @@ The response is an array with one object per project:
 | Field | Meaning |
 | --- | --- |
 | `project_id` | Local Science project ID |
-| `repository_url` | Project repository URL |
+| `repository_url` | Project repository URL, or null for software without a repository |
 | `science_score` | Saved scientific relevance score |
 | `updated_at` | Project record update time |
 | `last_synced_at` | Project sync time, or `null` |
@@ -155,7 +159,7 @@ The request reads stored metadata without fetching or indexing it. Empty arrays 
 
 ## Search and lookup
 
-The main search box uses `/projects/search`. It matches project names and repository URLs, plus indexed aliases and published package names. Matching is case insensitive and treats `%` and `_` literally. Complete historical repository URLs also match their indexed aliases. Results include visible projects with a positive Science Score or operator admission, retain the keyword and language filters, and sort by combined science and ranking score with project ID breaking ties.
+The main search box uses `/projects/search`. It matches project names and repository URLs, plus indexed aliases and published package names. Matching is case insensitive and treats `%` and `_` literally. Complete historical repository URLs also match their indexed aliases. Results include visible registry-backed projects, projects with a positive Science Score and projects admitted by an operator. The keyword and language filters apply to all three.
 
 Confirmed linked Wikidata labels and aliases contribute names to the shared index and seed exports. Each name records its language, source field, catalogue record and project link in `name_evidence`. Ambiguous links contribute no names; when several confirmed projects share a name, they remain separate results. A failed source refresh retains names from the last retrieved record, while a missing record removes them on index refresh.
 
@@ -294,7 +298,7 @@ The file has these tables:
 
 `packages.id` is a row ID within this snapshot. `packages.package_id` is the local Science package ID and can be null. `seeds.package_entry_id` points to the snapshot package entry; null identifies a project-level seed. Preserve `project_id` when joining records, because the same software name can occur under multiple projects.
 
-Schema version 2 is stored both in `metadata` and SQLite's `PRAGMA user_version`. Exports include `project_contexts`, identifier evidence, search years and literal clue tables. Projects and packages retain the API's `search_year` JSON and expose its `suggested_start_year` as a nullable integer column. Seeds retain optional `identifier_evidence` as JSON. Extractor and common-word list digests identify the code and data used for extraction. Snapshot IDs identify individual exports; project timestamps retain their source meaning and do not indicate when the export ran.
+Schema version 3 permits a null `projects.repository_url` for projects identified through a software registry. Each candidate has a PostgreSQL project ID. Both `metadata` and SQLite’s `PRAGMA user_version` record the schema version. Exports include `project_contexts`, identifier evidence, search years and literal clue tables. Projects and packages retain the API's `search_year` JSON and expose its `suggested_start_year` as a nullable integer column. Seeds retain optional `identifier_evidence` as JSON. Extractor and common-word list digests identify the code and data used for extraction. Snapshot IDs identify individual exports; project timestamps retain their source meaning and do not indicate when the export ran.
 
 The context table has an indexed `project_id` primary key. Retrieve the same JSON as the endpoint with `SELECT data FROM project_contexts WHERE project_id = 123`. SQLite JSON functions also support queries over the evidence, for example:
 
@@ -353,7 +357,7 @@ Ambiguous clues remain in the list with all candidate and source links. `shared_
 
 `non_specific_url` flags roots, namespace-only paths and known navigation pages on GitHub, GitLab.com, Bitbucket.org and Codeberg.org. For example, `github.com/owner` is flagged while `github.com/owner/repo` is retained without this flag. Query strings do not supply a missing repository path. For homepage seeds, the bare roots of archive.org, NCBI (ncbi.nlm.nih.gov) and IBM (ibm.com) also receive this flag. A link to a specific resource on one of those sites keeps its own clue. Dedicated homepages such as `project.example/` and `project.github.io/` are not flagged merely for lacking a path. A zero flag means the rule did not identify a non-specific URL; it does not verify a repository's existence or cover every hosting service.
 
-`ambiguous` is true when any flag is set, allowing consumers to run those clues separately or require supporting context. Flags do not establish whether an occurrence is a software mention or which candidate it identifies. Schema version 2 is retained; older snapshots may lack the added columns and views. Consumers can inspect `PRAGMA table_info(clues)`, `PRAGMA table_info(seeds)` and `sqlite_master` before using them.
+`ambiguous` is true when any flag is set, allowing consumers to run those clues separately or require supporting context. Flags do not establish whether an occurrence is a software mention or which candidate it identifies. Older snapshots may lack these columns and views. Consumers can inspect `PRAGMA table_info(clues)`, `PRAGMA table_info(seeds)` and `sqlite_master` before using them.
 
 The files under `config/search_seed_common_words/` list words reviewed in paper passages, including `por` in Spanish (`es`) and Portuguese (`pt`), and `ini` in Indonesian (`id`). A match on `por` carries both language codes in `word_evidence`. The codes describe uses of the word and apply regardless of the language OpenAlex assigns to the paper.
 

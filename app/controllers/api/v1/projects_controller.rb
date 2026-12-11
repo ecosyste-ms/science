@@ -7,7 +7,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
 
   def index
     @projects = Project.visible
-      .includes(project_fields: :field)
+      .includes(:registry_record, project_fields: :field)
       .where.not(last_synced_at: nil)
 
     if params[:admission].present?
@@ -29,23 +29,23 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def swhids
-    project = Project.visible.select(:id, :url, :swhids).find(params[:id])
+    project = Project.visible.select(:id, :url, :swhids).find_canonical(params[:id])
     render json: ProjectSwhidEvidence.new(project)
   end
 
   def external_identifiers
-    project = Project.visible.select(:id).find(params[:id])
+    project = Project.visible.select(:id).find_canonical(params[:id])
     @pagy, links = pagy_countless(project.project_external_software_records
       .includes(:external_software_record).order(:id), limit_max: 100)
     render json: links
   end
 
   def show
-    @project = Project.visible.includes(:catalogue_admission, project_fields: :field).find(params[:id])
+    @project = Project.visible.includes(:catalogue_admission, project_fields: :field).find_canonical(params[:id])
   end
 
   def lookup
-    @project = Project.visible.includes(project_fields: :field)
+    @project = Project.visible.includes(:registry_record, project_fields: :field)
       .find_by(url: params[:url].downcase)
     if @project.nil?
       @project = Project.create(url: params[:url].downcase)
@@ -57,21 +57,21 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def ping
-    @project = Project.visible.find(params[:id])
+    @project = Project.visible.find_canonical(params[:id])
     @project.sync_async
     render json: { message: 'pong' }
   end
 
   def packages
     @projects = Project.visible.active
-      .includes(project_fields: :field)
+      .includes(:registry_record, project_fields: :field)
       .select { |project| project.packages.present? }
       .sort_by { |project| project.packages.sum { |package| package['downloads'] || 0 } }
       .reverse
   end
 
   def search
-    @scope = Project.visible.includes(project_fields: :field).order(:id)
+    @scope = Project.visible.includes(:registry_record, project_fields: :field).order(:id)
 
     if params[:q].present?
       @scope = @scope.where("url ILIKE ?", "%#{params[:q]}%")
@@ -99,7 +99,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def search_context
-    project = ProjectSearchContext.scope.find(params[:id])
+    project = ProjectSearchContext.scope.find_canonical(params[:id])
     render json: ProjectSearchContext.new(project).as_json
   end
 end

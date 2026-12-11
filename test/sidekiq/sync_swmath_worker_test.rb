@@ -33,7 +33,7 @@ class SyncSwmathWorkerTest < ActiveSupport::TestCase
     sync_swmath(%w[6293 940 4314])
     assert_empty scipy.external_software_records
     assert_empty sympy.external_software_records
-    assert_empty ProjectExternalSoftwareRecord.all
+    assert_empty ProjectExternalSoftwareRecord.where(relationship: "source_code_repository")
     assert_equal 3, ExternalSoftwareRecord.count
     expire_swmath
     @swmath["6294"]["source_code"] = nil
@@ -82,7 +82,8 @@ class SyncSwmathWorkerTest < ActiveSupport::TestCase
     swmath_record("6294")
     sync_swmath(["6294"])
     assert_equal "ok", ExternalSoftwareRecord.sole.status
-    assert_empty ProjectExternalSoftwareRecord.all
+    assert_empty @project.project_external_software_records.reload
+    assert_nil ExternalSoftwareRecord.sole.projects.sole.repository_url
   end
 
   test "malformed wrong-ID and generic missing responses preserve prior records as failures" do
