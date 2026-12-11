@@ -84,5 +84,17 @@ class ResearchOrganizationDomainMatcherTest < ActiveSupport::TestCase
     assert_nil matcher.owner_website_domain("https://www.facebook.com/?ref=org&id=123#about")
     assert_equal "facebook.com", matcher.owner_website_domain("https://facebook.com/?ref=org#about")
     assert_equal "twitter.com", matcher.owner_website_domain("https://twitter.com/?id=123")
+    assert_nil matcher.owner_website_domain("http://en-gb.facebook.com/#!/pages/Example/123")
+    assert_nil matcher.owner_website_domain("https://m.facebook.com/?id=123")
+    assert_nil matcher.owner_website_domain("https://mobile.twitter.com/#!/example")
+  end
+
+  test "paper, model hub and researcher pages do not identify the host" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("https://arxiv.org/abs/1902.08318", fallback: "arxiv.org")
+    assert_nil matcher.owner_website_domain("https://huggingface.co/ggml-org")
+    assert_nil matcher.owner_website_domain("https://orcid.org/0000-0002-0798-8977")
+    assert_equal "huggingface.co", matcher.owner_website_domain("https://huggingface.co/")
+    assert_equal "arxiv.org", matcher.owner_website_domain("arxiv.org")
   end
 end
