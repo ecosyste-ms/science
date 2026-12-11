@@ -1,6 +1,7 @@
 class ExternalSoftwareRecord < ApplicationRecord
   has_many :project_external_software_records, dependent: :delete_all
   has_many :projects, through: :project_external_software_records
+  has_one :registry_project, class_name: "Project", foreign_key: :registry_record_id, dependent: :restrict_with_error
 
   before_save :update_registry_keys, if: -> { will_save_change_to_metadata? || will_save_change_to_source? }
   after_commit :enqueue_software_search_index

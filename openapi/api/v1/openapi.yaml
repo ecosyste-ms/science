@@ -2325,6 +2325,12 @@ components:
           type: integer
         url:
           type: string
+          nullable: true
+          description: Repository URL, or null for software without a repository
+        registry_record_url:
+          type: string
+          nullable: true
+          description: Wikidata or swMATH record that identifies the project, when it has one
         last_synced_at:
           type: string
           format: date-time

@@ -30,7 +30,10 @@ class RegistryProject
   def initialize(record, proof)
     @record = record
     @evidence = proof
-    @ids = identity_record_ids(proof)
+  end
+
+  def ids
+    @ids ||= identity_record_ids(@evidence)
   end
 
   def attributes
@@ -65,7 +68,7 @@ class RegistryProject
     return unless fields["name"].is_a?(String) && fields["name"].present? && @record.record_url
 
     linked = ProjectExternalSoftwareRecord.confirmed_identifier_matches
-      .where(external_software_record_id: @ids - [@record.id], relationship: "source_code_repository")
+      .where(external_software_record_id: ids - [@record.id], relationship: "source_code_repository")
       .distinct.limit(2).pluck(:project_id)
     return if linked.many?
     if linked.one?
@@ -90,24 +93,24 @@ class RegistryProject
 
   def reconcile_repository(repository_id)
     # A newly fetched record cannot already have a registry project of its own.
-    return true if @ids.one? && @record.saved_change_to_retrieved_at?(from: nil)
+    return true if @record.saved_change_to_retrieved_at?(from: nil) && ids.one?
 
     reconcile(repository_id)
   end
 
   def reconcile(repository_id)
-    former_projects = Project.where(registry_record_id: @ids, canonical_project_id: nil, url: nil).order(:id).lock.to_a
+    former_projects = Project.where(registry_record_id: ids, canonical_project_id: nil, url: nil).order(:id).lock.to_a
     return true if former_projects.empty?
     # A peer may already identify another repository for this software.
     peer_links = ProjectExternalSoftwareRecord.confirmed_identifier_matches
-      .where(external_software_record_id: @ids - [@record.id], relationship: "source_code_repository")
+      .where(external_software_record_id: ids - [@record.id], relationship: "source_code_repository")
     return false if peer_links.where.not(project_id: repository_id).exists?
 
     repository = Project.lock.find(repository_id)
     return false if repository.url.blank? || repository.hidden_owner?
     # An unrelated registry match needs its own identity decision.
     return false if ProjectExternalSoftwareRecord.where(project: former_projects, match_status: "matched")
-      .where.not(external_software_record_id: @ids).exists?
+      .where.not(external_software_record_id: ids).exists?
 
     former_projects.each do |former|
       record_id = former.registry_record_id
@@ -117,7 +120,7 @@ class RegistryProject
         former.update!(canonical_project: repository, registry_record_id: nil)
         attach_registry_record(repository, record_id)
       end
-      former.project_external_software_records.where(relationship: "software", external_software_record_id: @ids)
+      former.project_external_software_records.where(relationship: "software", external_software_record_id: ids)
         .where.not(external_software_record_id: @record.id).each do |link|
           if repository.project_external_software_records.exists?(external_software_record_id: link.external_software_record_id)
             link.destroy!
@@ -130,7 +133,7 @@ class RegistryProject
   end
 
   def anchored_project_ids
-    Project.where(registry_record_id: @ids).distinct.limit(2).pluck(Arel.sql("COALESCE(canonical_project_id, id)"))
+    Project.where(registry_record_id: ids).distinct.limit(2).pluck(Arel.sql("COALESCE(canonical_project_id, id)"))
   end
 
   def existing_project(existing)
@@ -147,7 +150,7 @@ class RegistryProject
   end
 
   def repository_project
-    projects = Project.where(registry_record_id: @ids, canonical_project_id: nil, url: nil).limit(2).to_a
+    projects = Project.where(registry_record_id: ids, canonical_project_id: nil, url: nil).limit(2).to_a
     projects.first if projects.one?
   end
 end

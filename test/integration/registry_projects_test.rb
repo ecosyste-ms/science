@@ -35,7 +35,8 @@ class RegistryProjectsTest < ActionDispatch::IntegrationTest
       assert_response :success
       get api_v1_project_path(project, format: :json)
       assert_equal project.id, response.parsed_body.fetch("id")
-      assert_equal project.registry_record.record_url, response.parsed_body.fetch("url")
+      assert_nil response.parsed_body.fetch("url")
+      assert_equal project.registry_record.record_url, response.parsed_body.fetch("registry_record_url")
       project
     end
     assert_equal 3, [wrapper, *products].pluck(:id).uniq.size
@@ -84,6 +85,22 @@ class RegistryProjectsTest < ActionDispatch::IntegrationTest
       get "/api/v1/projects/#{former.id}/search_context"
       assert_equal repository.id, response.parsed_body.fetch("project_id")
     end
+  end
+
+  test "destroying a repository removes its aliases and a registry record with a project cannot be destroyed" do
+    SwmathImporter.new.sync_page([{ "id" => 831, "name" => "Tool 831" }])
+    record = ExternalSoftwareRecord.find_by!(source: "swmath", identifier: "831")
+    former = record.projects.sole
+    assert_not record.destroy
+    assert Project.exists?(former.id)
+
+    repository = Project.create!(url: "https://github.com/example/tool-831", science_score: 0)
+    entity = item("Q6831", "Tool 831", "P6830", "831")
+    entity["claims"].merge!(item("Q6831", "Tool 831", "P1324", repository.url).fetch("claims"))
+    import_item(entity)
+    assert_equal repository.id, former.reload.canonical_project_id
+    repository.destroy!
+    assert_not Project.exists?(former.id)
   end
 
   test "a Wikidata item with two swMATH IDs cannot combine the two swMATH products" do

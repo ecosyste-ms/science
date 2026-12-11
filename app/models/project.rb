@@ -57,6 +57,7 @@ class Project < ApplicationRecord
   validate :owner_not_hidden
 
   belongs_to :canonical_project, class_name: "Project", optional: true
+  has_many :canonical_aliases, class_name: "Project", foreign_key: :canonical_project_id, dependent: :destroy
   belongs_to :registry_record, class_name: "ExternalSoftwareRecord", optional: true
   belongs_to :host, optional: true
   belongs_to :owner_record, class_name: 'Owner', foreign_key: 'owner_id', optional: true
