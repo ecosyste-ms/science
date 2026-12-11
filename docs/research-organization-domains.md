@@ -45,10 +45,11 @@ bundle exec rake research_organizations:sync
 bundle exec rake research_organizations:stats
 ```
 
-Reclassify owners without downloading domain data. This processes existing owners in batches of 500:
+After deploying a change to owner website matching, reclassify the stored owner domains and restart the ROR backfill. The restart revisits existing associations even if the current ROR import already has a completed backfill.
 
 ```bash
 bundle exec rake research_organizations:reclassify_owners
+RESTART=true bundle exec rake research_organizations:backfill
 ```
 
 Inspect a single match in a Rails console. The subdomain example shows parent-suffix matching:

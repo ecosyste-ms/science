@@ -5,6 +5,16 @@ class ResearchOrganizationDomainMatcher
   EMPTY_CACHE_DURATION = 5.minutes
   LABEL_PREFIXES = %w[univ- u- uni- tu- fh-].freeze
   LABEL_WORDS = %w[university college institute academia].freeze
+  SHARED_HOSTS = %w[linkedin.com twitter.com x.com facebook.com instagram.com youtube.com medium.com
+    reddit.com discord.com discord.gg slack.com gitter.im t.me arxiv.org huggingface.co orcid.org].freeze
+  LEGACY_FRAGMENT_HOSTS = %w[twitter.com facebook.com].freeze
+  HOSTED_GOOGLE_SERVICES = %w[groups.google.com sites.google.com docs.google.com].freeze
+  HOSTED_GOOGLE_PATHS = {
+    "code.google.com" => "/p",
+    "scholar.google.com" => "/citations",
+    "chrome.google.com" => "/webstore/detail",
+    "play.google.com" => "/store/apps/details",
+  }.freeze
 
   @cache_mutex = Mutex.new
 
@@ -43,13 +53,40 @@ class ResearchOrganizationDomainMatcher
     end
 
     def domain_from_url(value)
-      return if value.blank?
+      website_parts(value).first
+    end
+
+    def website_parts(value)
+      return [] if value.blank?
 
       text = value.to_s.strip
       uri = URI.parse(text.match?(/\Ahttps?:\/\//i) ? text : "https://#{text}")
-      normalize_domain(uri.host)
+      [normalize_domain(uri.host), uri.path, uri.query, uri.fragment]
     rescue URI::InvalidURIError
-      normalize_domain(text.sub(/\Ahttps?:\/\//i, "").split("/").first)
+      address, _, fragment = text.sub(/\Ahttps?:\/\//i, "").partition("#")
+      address, _, query = address.partition("?")
+      host, slash, path = address.partition("/")
+      [normalize_domain(host), slash + path, query, fragment]
+    end
+
+    def owner_website_domain(website, fallback: nil)
+      domain, path, query, fragment = website_parts(website)
+      return fallback unless domain
+      return if host_in?(domain, HOSTED_GOOGLE_SERVICES)
+      return if domain.end_with?(".slack.com", ".medium.com")
+      return if host_in?(domain, LEGACY_FRAGMENT_HOSTS) && fragment.to_s.start_with?("!/", "/")
+      return if host_in?(domain, %w[facebook.com]) && query.to_s.match?(/(?:\A|&)id=\d+(?:&|\z)/)
+      return domain if path.blank? || path == "/"
+      return if host_in?(domain, SHARED_HOSTS)
+
+      prefix = HOSTED_GOOGLE_PATHS[domain]
+      return if prefix && (path == prefix || path.start_with?("#{prefix}/"))
+
+      domain
+    end
+
+    def host_in?(domain, hosts)
+      hosts.any? { |host| domain == host || domain.end_with?(".#{host}") }
     end
 
     def normalize_domain(domain)

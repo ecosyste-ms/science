@@ -279,6 +279,65 @@ class ResearchOrganizationsRakeTest < ActiveSupport::TestCase
     assert_equal 2, owner.owner_research_organizations.count
   end
 
+  test "backfill supersedes a website match when the owner lists a LinkedIn profile" do
+    create_research_organization_domain("linkedin.com", source: "ror")
+    linkedin = record("https://ror.org/02fyxhe35", domains: [], links: [{ "type" => "website", "value" => "https://www.linkedin.com/" }])
+    import_records([linkedin, @record])
+    owner = Owner.create!(host: @host, login: "naturalintelligence", kind: "organization", website: "https://www.linkedin.com/")
+    link = owner.owner_research_organizations.confirmed.sole
+    assert_equal "ror_website", link.match_method
+    assert_equal "linkedin.com", owner.institutional_domain
+
+    owner.update_column(:website, "https://www.linkedin.com/in/amitguptagwl/")
+    run_task("backfill")
+    assert_equal "superseded", link.reload.match_status
+    Owner.reclassify_research_organizations!
+    assert_nil owner.reload.institutional_domain
+
+    owner.update!(website: "https://jhu.edu/research")
+    assert_equal JHU, owner.owner_research_organizations.confirmed.sole.research_organization.ror_id
+  end
+
+  test "saving a shared profile clears the institutional domain and supersedes the ROR link" do
+    create_research_organization_domain("twitter.com", source: "ror")
+    import_records([record(OTHER, domains: ["twitter.com"])])
+    owner = Owner.create!(host: @host, login: "example", kind: "organization", website: "https://twitter.com/")
+    link = owner.owner_research_organizations.confirmed.sole
+    assert_equal "twitter.com", owner.institutional_domain
+
+    owner.update!(website: "https://twitter.com/#!/example")
+    assert_nil owner.reload.institutional_domain
+    assert_equal "superseded", link.reload.match_status
+    assert_empty owner.owner_research_organizations.confirmed
+  end
+
+  test "backfill distinguishes Google hosted pages from product websites" do
+    create_research_organization_domain("google.com", source: "ror")
+    websites = %w[
+      http://code.google.com/p/nativelibs4java/
+      scholar.google.com/citations?user=091lFhYAAAAJ
+      https://chrome.google.com/webstore/detail/better-history/extension-id
+      https://play.google.com/store/apps/details?id=fr.free.nrw.commons
+    ]
+    owners = websites.map.with_index do |website, index|
+      Owner.create!(host: @host, login: "project-#{index}", kind: "organization", website: website)
+    end
+    controls = %w[https://developers.google.com/p/example https://play.google.com/store/apps/details-info
+      https://scholar.google.com/?next=/citations].map.with_index do |website, index|
+      Owner.create!(host: @host, login: "product-#{index}", kind: "organization", website: website)
+    end
+    import_records([record(OTHER, domains: ["google.com"])])
+    run_task("backfill")
+    owners.each do |owner|
+      assert_nil owner.reload.institutional_domain, owner.website
+      assert_empty owner.owner_research_organizations, owner.website
+    end
+    controls.each do |owner|
+      assert_equal "google.com", owner.reload.institutional_domain, owner.website
+      assert_equal OTHER, owner.owner_research_organizations.confirmed.sole.research_organization.ror_id
+    end
+  end
+
   test "domain matching respects label boundaries website fallback and hidden owners" do
     owners = %w[lab.jhu.edu notjhu.edu unknown.edu].map.with_index do |domain, index|
       Owner.create!(host: @host, login: "owner-#{index}", kind: "organization", website: "https://#{domain}")

@@ -51,4 +51,50 @@ class ResearchOrganizationDomainMatcherTest < ActiveSupport::TestCase
   test "extracts a normalized domain from an owner website" do
     assert_equal "data.inbo.be", ResearchOrganizationDomainMatcher.domain_from_url("https://www.data.inbo.be/projects")
   end
+
+  test "only root URLs on shared hosts identify the host organization" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("Twitter.com/example", fallback: "twitter.com")
+    assert_nil matcher.owner_website_domain("https://uk.linkedin.com/in/example")
+    assert_equal "twitter.com", matcher.owner_website_domain("https://www.Twitter.com/?ref=org#about")
+    assert_equal "nottwitter.com", matcher.owner_website_domain("https://nottwitter.com/lab")
+  end
+
+  test "Google hosting services never identify Google" do
+    matcher = ResearchOrganizationDomainMatcher
+    %w[groups.google.com/g/example sites.google.com/ docs.google.com].each do |website|
+      assert_nil matcher.owner_website_domain(website, fallback: "google.com")
+    end
+    assert_equal "google.com", matcher.owner_website_domain("https://www.google.com/")
+  end
+
+  test "tenant homepages do not identify Slack or Medium" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("https://myproject.slack.com/", fallback: "slack.com")
+    assert_nil matcher.owner_website_domain("someuser.medium.com")
+    assert_equal "slack.com", matcher.owner_website_domain("https://www.slack.com/")
+    assert_equal "medium.com", matcher.owner_website_domain("https://medium.com")
+    assert_equal "engineering.linkedin.com", matcher.owner_website_domain("https://engineering.linkedin.com/")
+  end
+
+  test "legacy social profile URLs do not identify the provider" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("https://twitter.com/#!/example")
+    assert_nil matcher.owner_website_domain("www.facebook.com/#!/pages/Example/123")
+    assert_nil matcher.owner_website_domain("https://www.facebook.com/?ref=org&id=123#about")
+    assert_equal "facebook.com", matcher.owner_website_domain("https://facebook.com/?ref=org#about")
+    assert_equal "twitter.com", matcher.owner_website_domain("https://twitter.com/?id=123")
+    assert_nil matcher.owner_website_domain("http://en-gb.facebook.com/#!/pages/Example/123")
+    assert_nil matcher.owner_website_domain("https://m.facebook.com/?id=123")
+    assert_nil matcher.owner_website_domain("https://mobile.twitter.com/#!/example")
+  end
+
+  test "paper, model hub and researcher pages do not identify the host" do
+    matcher = ResearchOrganizationDomainMatcher
+    assert_nil matcher.owner_website_domain("https://arxiv.org/abs/1902.08318", fallback: "arxiv.org")
+    assert_nil matcher.owner_website_domain("https://huggingface.co/ggml-org")
+    assert_nil matcher.owner_website_domain("https://orcid.org/0000-0002-0798-8977")
+    assert_equal "huggingface.co", matcher.owner_website_domain("https://huggingface.co/")
+    assert_equal "arxiv.org", matcher.owner_website_domain("arxiv.org")
+  end
 end

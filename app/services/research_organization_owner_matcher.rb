@@ -10,7 +10,7 @@ class ResearchOrganizationOwnerMatcher
         return "manual"
       end
       candidates = {}
-      input_domain = owner.website_domain.presence || owner.institutional_domain
+      input_domain = ResearchOrganizationDomainMatcher.owner_website_domain(owner.website, fallback: owner.institutional_domain)
       matched_domain = nil
       if owner.kind == "organization" && !owner.hidden?
         if input_domain.present?
