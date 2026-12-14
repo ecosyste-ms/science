@@ -900,6 +900,28 @@ class ProjectSyncTest < ActiveSupport::TestCase
     assert_match "parse:", p.reload.brief["error"]
   end
 
+  test "issue sync retries incomplete scans and updates older issues without duplicates" do
+    project = build_project
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    url = "https://issues.ecosyste.ms/api/v1/hosts/GitHub/repositories/numpy/numpy/issues"
+    stub_request(:get, project.issues_api_url).to_return(body: { issues_url: url }.to_json)
+    first = stub_request(:get, url).with(query: { page: 1, per_page: 1000, pull_request: false, sort: "number", order: "asc" })
+      .to_return(body: [{ number: 1, state: "open" }].to_json, headers: { "Link" => %(<#{url}?page=2>; rel="next") })
+    stub_request(:get, url).with(query: hash_including("page" => "2"))
+      .to_return({ status: 503 }, { body: [{ number: 2, state: "open" }].to_json })
+
+    freeze_time do
+      2.times { project.sync_issues }
+      assert_requested first, times: 2
+      assert_equal [1, 2], project.issues.order(:number).pluck(:number)
+      update = stub_request(:get, url).with(query: hash_including("updated_after" => 1.day.ago.iso8601))
+        .to_return(body: [{ number: 1, state: "closed" }].to_json)
+      project.sync_issues
+      assert_requested update
+      assert_equal %w[closed open], project.issues.order(:number).pluck(:state)
+    end
+  end
+
   test "sync_issues returns early when issues list response is not an array" do
     p = build_project
     stub_request(:get, p.issues_api_url).to_return(

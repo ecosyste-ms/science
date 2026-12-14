@@ -95,8 +95,8 @@ module Project::Sync
       run_sync_stage(stage_durations, :fetch_readme) { fetch_readme }
       run_sync_stage(stage_durations, :fetch_commits) { fetch_commits }
       run_sync_stage(stage_durations, :fetch_events) { fetch_events }
-      run_sync_stage(stage_durations, :fetch_issue_stats) { fetch_issue_stats }
-      run_sync_stage(stage_durations, :sync_issues) { sync_issues }
+      stats = run_sync_stage(stage_durations, :fetch_issue_stats) { fetch_issue_stats }
+      run_sync_stage(stage_durations, :sync_issues) { sync_issues(stats) }
       run_sync_stage(stage_durations, :fetch_citation_file) { fetch_citation_file }
       run_sync_stage(stage_durations, :fetch_codemeta) { fetch_codemeta }
       run_sync_stage(stage_durations, :fetch_zenodo_file) { fetch_zenodo_file }
@@ -521,7 +521,8 @@ module Project::Sync
     response = conn.get
     return unless response.success?
     self.issues_stats = JSON.parse(response.body)
-    self.save
+    save
+    issues_stats
   rescue
     puts "Error fetching issues for #{repository_url}"
   end
@@ -838,29 +839,45 @@ module Project::Sync
     end
   end
 
-  def sync_issues
-    return unless repository.present?
-    
-    conn = ecosystem_http_client(issues_api_url)
-    response = conn.get
-    return unless response.success?
-    issues_list_url = JSON.parse(response.body)['issues_url'] + '?per_page=1000&pull_request=false'
-    # issues_list_url = issues_list_url + '&updated_after=' + last_synced_at.to_fs(:iso8601) if last_synced_at.present?
+  def sync_issues(stats = fetch_issue_stats)
+    return unless repository.present? && stats.is_a?(Hash)
 
-    conn = ecosystem_http_client(issues_list_url)
-    response = conn.get
-    return unless response.success?
-    
-    issues_json = JSON.parse(response.body)
-    return unless issues_json.is_a?(Array)
+    list_url = stats["issues_url"]
+    return if list_url.blank?
 
-    # TODO pagination
-    # TODO upsert (plus unique index)
+    started_at = Time.current
+    key = ["issue-sync", id, list_url]
+    previous = Rails.cache.read(key)
+    params = { per_page: 1000, pull_request: false, sort: "number", order: "asc", page: 1 }
+    params[:updated_after] = (previous - 1.day).iso8601 if previous
+    connection = ecosystem_http_client(list_url)
 
-    issues_json.each do |issue|
-      i = issues.find_or_create_by(number: issue['number']) 
-      i.assign_attributes(issue)
-      i.save(touch: false)
+    loop do
+      response = connection.get { |request| request.params.update(params) }
+      return unless response.success?
+
+      records = JSON.parse(response.body)
+      return unless records.is_a?(Array)
+
+      import_issue_page(records)
+      link = response.headers["link"]
+      more = link.present? ? link.include?('rel="next"') : records.size == params[:per_page]
+      break unless more
+
+      params[:page] += 1
+    end
+    Rails.cache.write(key, started_at, expires_in: 1.week)
+  end
+
+  def import_issue_page(records)
+    existing = issues.where(number: records.pluck("number")).index_by(&:number)
+    Issue.transaction do
+      records.each do |attributes|
+        number = attributes.fetch("number")
+        issue = existing[number] ||= Issue.new(project: self, number: number)
+        issue.assign_attributes(attributes)
+        issue.save!(touch: false) if issue.changed?
+      end
     end
   end
 
