@@ -17,6 +17,18 @@ class Api::V1::ProjectsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "packages ranks active projects including unlisted projects by total downloads" do
+    low = Project.create!(url: "https://github.com/example/low", archived: false, packages: [{ downloads: 5 }])
+    high = Project.create!(url: "https://github.com/example/high", archived: false, science_score: 0,
+      packages: [{ downloads: 3 }, { downloads: 4 }, { downloads: nil }])
+    Project.create!(url: "https://github.com/example/empty", archived: false, packages: [])
+    Project.create!(url: "https://github.com/example/archive", archived: true, packages: [{ downloads: 10 }])
+
+    get packages_api_v1_projects_path
+    assert_response :success
+    assert_equal [high.id, low.id], response.parsed_body.pluck("id")
+  end
+
   test "search orders filtered results by id across pages" do
     projects = 25.times.map do |index|
       Project.create!(url: "https://github.com/pagination/item-#{25 - index}", language: "R", keywords: ["biology"])

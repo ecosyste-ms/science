@@ -63,11 +63,8 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def packages
-    @projects = Project.visible.active
+    @projects = Project.visible.active.by_package_downloads
       .includes(:registry_record, project_fields: :field)
-      .select { |project| project.packages.present? }
-      .sort_by { |project| project.packages.sum { |package| package['downloads'] || 0 } }
-      .reverse
   end
 
   def search

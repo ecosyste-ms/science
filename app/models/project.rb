@@ -767,8 +767,11 @@ class Project < ApplicationRecord
   end
 
   def self.packages_sorted
-    visible.listed
-      .where("jsonb_array_length(COALESCE(packages::jsonb, '[]'::jsonb)) > 0")
+    visible.listed.by_package_downloads
+  end
+
+  def self.by_package_downloads
+    where("jsonb_array_length(COALESCE(packages::jsonb, '[]'::jsonb)) > 0")
       .order(Arel.sql("COALESCE((SELECT SUM((package->>'downloads')::numeric) FROM jsonb_array_elements(packages::jsonb) AS package), 0) DESC"), id: :desc)
   end
 
