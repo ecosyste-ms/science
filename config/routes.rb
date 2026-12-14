@@ -57,6 +57,7 @@ Rails.application.routes.draw do
     end
   end
 
+  resources :submissions, only: %i[new create]
   resources :projects, constraints: { id: /.*/ }, only: [:index, :show] do
     resource :admission, controller: "catalogue/admissions", only: %i[show create update]
     collection do

@@ -1,0 +1,18 @@
+<% @meta_title = "Submit a repository or GitHub organization" %>
+<div class="container-sm">
+  <div class="col-lg-8">
+    <h1><%= @meta_title %></h1>
+    <p>Enter a public repository URL on GitHub or a supported GitLab host.
+      To submit an organization’s public repositories together, enter its GitHub profile URL.</p>
+    <% if @error %>
+      <div class="alert alert-danger" role="alert"><%= @error %></div>
+    <% end %>
+    <%= form_with url: submissions_path, local: true do |form| %>
+      <%= form.label :url, "Repository or organization URL", class: "form-label" %>
+      <%= form.url_field :url, required: true, maxlength: 2000, class: "form-control", placeholder: "https://github.com/numpy/numpy" %>
+      <%= form.submit "Submit for indexing", class: "btn btn-primary mt-3" %>
+    <% end %>
+    <p class="mt-4 text-muted">New projects go through the usual catalogue checks.
+      Submitting a URL does not establish an institutional affiliation.</p>
+  </div>
+</div>
