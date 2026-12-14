@@ -23,6 +23,32 @@ class RepositoryCheckoutTest < ActiveSupport::TestCase
     assert_not File.exist?(path)
   end
 
+  test "checks out an older pinned SHA-256 revision and rejects invalid revision lengths" do
+    assert_raises(ArgumentError) { RepositoryCheckout.new(@local_origin, revision: "a" * 39) }
+    assert_raises(ArgumentError) { RepositoryCheckout.new(@local_origin, revision: "a" * 50) }
+
+    Dir.mktmpdir("science-sha256-test-") do |directory|
+      git("init", "--object-format=sha256", directory)
+      File.write(File.join(directory, "README.md"), "# Original SHA-256 README\n")
+      git("-C", directory, "add", ".")
+      git("-C", directory, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "Initial")
+      pinned = git("-C", directory, "rev-parse", "HEAD").strip
+      assert_match(/\A[0-9a-f]{64}\z/, pinned)
+
+      File.write(File.join(directory, "README.md"), "# Newer SHA-256 README\n")
+      git("-C", directory, "add", ".")
+      git("-C", directory, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "Newer")
+
+      path = nil
+      RepositoryCheckout.new("file://#{directory}", revision: pinned).open do |checkout|
+        path = checkout
+        assert_equal pinned, git("-C", checkout, "rev-parse", "HEAD").strip
+        assert_equal "# Original SHA-256 README\n", File.read(File.join(checkout, "README.md"))
+      end
+      assert_not File.exist?(path)
+    end
+  end
+
   test "disk cap applies to clones and cleanup runs on failure" do
     before = Dir.glob(File.join(Dir.tmpdir, "science-repository-*"))
     error = assert_raises(RepositoryCommand::Error) do

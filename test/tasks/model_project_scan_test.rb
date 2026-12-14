@@ -206,6 +206,29 @@ class ModelProjectScanTest < ActiveSupport::TestCase
     assert_not_requested :any, /.*/
   end
 
+  test "collection scans a pinned SHA-256 revision and recovers the README excerpt in search context" do
+    FileUtils.remove_entry(@repository_directory)
+    build_model_repository(object_format: "sha256")
+    assert_match(/\A[0-9a-f]{64}\z/, @revision)
+
+    update_readme("# SHA-256 Model\n\nA scientific model stored in a SHA-256 Git repository.\n")
+    pinned_revision = @revision
+    File.write(File.join(@repository_directory, "README.md"), "# Newer SHA-256 Model\n\nA newer commit after the pinned revision.\n")
+    git("-C", @repository_directory, "add", ".")
+    git("-C", @repository_directory, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "Advance branch")
+
+    use_local_model_checkout(@origin, revision: pinned_revision)
+    assert_equal({ "complete" => 1 }, collect["counts"])
+
+    project = @package.reload.published_by_project
+    assert_equal pinned_revision, project.brief["revision"]
+    claims = ProjectSearchContext.new(project).descriptions
+    assert_equal %w[repository.description readme.excerpt], claims.pluck(:source)
+    excerpt = claims.last
+    assert_equal pinned_revision, excerpt.fetch("revision")
+    assert_includes excerpt.fetch(:value), "A scientific model stored in a SHA-256 Git repository."
+  end
+
   test "task preserves UTF-8 resource text through scanning and persistence" do
     content = "# Modèle scientifique\nEmbeddings multilingues: 日本語\n"
     update_readme(content)
