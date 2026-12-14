@@ -18,7 +18,7 @@ class OwnersController < ApplicationController
     @owner_record = @host.owners.find_by('lower(login) = ?', @owner.downcase)
     raise ActiveRecord::RecordNotFound if @owner_record.nil? || @owner_record.hidden?
 
-    @scope = Project.visible.where(owner_record: @owner_record).in_catalogue
+    @scope = Project.visible.where(owner_record: @owner_record).in_catalogue.includes(project_fields: :field)
 
     if params[:sort].present? || params[:order].present?
       sort = sanitize_sort(Project.sortable_columns, default: 'science_score')

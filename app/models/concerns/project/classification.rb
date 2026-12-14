@@ -3,39 +3,20 @@ module Project::Classification
 
   class_methods do
     def unique_keywords_for_category(category)
-      # Get all keywords from all categories
-      all_keywords = Project.where.not(category: category).pluck(:keywords).flatten
-
-      # Get keywords from the specific category
-      category_keywords = Project.where(category: category).pluck(:keywords).flatten
-
-      # Get keywords that only appear in the specific category
-      unique_keywords = category_keywords - all_keywords
-
-      # remove stop words
-      unique_keywords = unique_keywords - ignore_words
-
-      # Group the unique keywords by their values and sort them by the size of each group
-      sorted_keywords = unique_keywords.group_by { |keyword| keyword }.sort_by { |keyword, occurrences| -occurrences.size }.map(&:first)
-      sorted_keywords
+      exclusive_keywords(:category, category)
     end
 
     def unique_keywords_for_sub_category(subcategory)
-      # Get all keywords from all subcategory
-      all_keywords = Project.where.not(sub_category: subcategory).pluck(:keywords).flatten
+      exclusive_keywords(:sub_category, subcategory)
+    end
 
-      # Get keywords from the specific subcategory
-      subcategory_keywords = Project.where(sub_category: subcategory).pluck(:keywords).flatten
-
-      # Get keywords that only appear in the specific subcategory
-      unique_keywords = subcategory_keywords - all_keywords
-
-      # remove stop words
-      unique_keywords = unique_keywords - ignore_words
-
-      # Group the unique keywords by their values and sort them by the size of each group
-      sorted_keywords = unique_keywords.group_by { |keyword| keyword }.sort_by { |keyword, occurrences| -occurrences.size }.map(&:first)
-      sorted_keywords
+    def exclusive_keywords(column, value)
+      visible.where.not(column => nil)
+        .joins("CROSS JOIN LATERAL unnest(projects.keywords) AS topics(keyword)")
+        .group("topics.keyword")
+        .having("bool_and(#{connection.quote_column_name(column)} = ?)", value)
+        .order(Arel.sql("COUNT(*) DESC, topics.keyword"))
+        .pluck("topics.keyword") - ignore_words
     end
 
     def all_category_keywords
@@ -57,13 +38,15 @@ module Project::Classification
     end
 
     def category_tree
-      results = visible.group(:category, :sub_category).count
+      results = visible.where.not(category: [nil, '']).group(:category, :sub_category).count
 
       results.group_by { |(category, _), _| category }.map do |category, rows|
         {
           category: category,
           count: rows.sum { |_, count| count },
-          sub_categories: rows.map do |(_, sub_category), count|
+          sub_categories: rows.filter_map do |(_, sub_category), count|
+            next if sub_category.blank?
+
             {
               sub_category: sub_category,
               count: count
