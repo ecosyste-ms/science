@@ -29,6 +29,17 @@ class Api::V1::ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [high.id, low.id], response.parsed_body.pluck("id")
   end
 
+  test "lookup rejects missing input and queues a new project once" do
+    get lookup_api_v1_projects_path
+    assert_response :bad_request
+    get lookup_api_v1_projects_path, params: { url: "" }
+    assert_response :not_found
+    SyncProjectWorker.expects(:perform_async).once
+    get lookup_api_v1_projects_path, params: { url: "https://github.com/example/New" }
+    assert_response :success
+    assert_equal "https://github.com/example/new", response.parsed_body["url"]
+  end
+
   test "search orders filtered results by id across pages" do
     projects = 25.times.map do |index|
       Project.create!(url: "https://github.com/pagination/item-#{25 - index}", language: "R", keywords: ["biology"])

@@ -45,13 +45,15 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
   end
 
   def lookup
-    @project = Project.visible.includes(:registry_record, project_fields: :field)
-      .find_by(url: params[:url].downcase)
-    if @project.nil?
-      @project = Project.create(url: params[:url].downcase)
-      raise ActiveRecord::RecordNotFound unless @project.persisted?
+    url = params[:url]
+    return render json: { error: "url is required" }, status: :bad_request unless url.is_a?(String)
+    raise ActiveRecord::RecordNotFound if url.blank?
 
-      @project.sync_async
+    @project = Project.visible.includes(:registry_record, project_fields: :field)
+      .find_by(url: url.downcase)
+    if @project.nil?
+      @project = Project.create(url: url.downcase)
+      raise ActiveRecord::RecordNotFound unless @project.persisted?
     end
     @project.sync_async if @project.last_synced_at.nil? || @project.last_synced_at < 1.day.ago
   end
