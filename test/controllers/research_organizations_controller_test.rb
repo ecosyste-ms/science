@@ -41,6 +41,37 @@ class ResearchOrganizationsControllerTest < ActionDispatch::IntegrationTest
     ResearchOrganizationDomainMatcher.reset_cache!
   end
 
+  test "dependencies count direct users across child institutions and exclude stale and indirect links" do
+    library = @registry.packages.create!(name: "numpy", purl: "pkg:pypi/numpy")
+    [@project, @child_project].each do |project|
+      project.update!(dependencies_indexed_at: Time.current)
+      project.project_dependencies.create!(direct: true, package: library, ecosystem: "PyPI", package_name: "numpy")
+    end
+    @project.project_dependencies.create!(direct: false, package: @package, ecosystem: "pypi", package_name: @package.name)
+    @project.project_dependencies.create!(direct: true, ecosystem: "pypi", package_name: "unresolved")
+    @child_project.project_dependencies.create!(direct: true, package: @package, ecosystem: "pypi", package_name: @package.name)
+    stale = Project.create!(url: "https://github.com/jhu/stale", owner_record: @account, science_score: 75)
+    stale.project_dependencies.create!(direct: true, package: library, ecosystem: "pypi", package_name: "numpy")
+
+    get dependencies_research_organization_path(ROOT)
+    assert_response :success
+    assert_includes response.body, "1 of 2 projects"
+    assert_includes response.body, "1 direct dependency without a matching package"
+    assert_select "tbody tr", count: 1
+    assert_select "tbody td:last-child", text: "1"
+    refute_includes response.body, @package.purl
+
+    get dependencies_research_organization_path(ROOT, include_descendants: true, per_page: 1)
+    assert_response :success
+    assert_includes response.body, "2 of 3 projects"
+    assert_select "tbody td:first-child", text: /numpy/
+    assert_select "tbody td:last-child", text: "2"
+    get dependencies_research_organization_path(ROOT, include_descendants: true, per_page: 1, page: 2)
+    assert_response :success
+    assert_select "tbody td:first-child", text: /jhu-science/
+    assert_select "tbody td:last-child", text: "1"
+  end
+
   test "institution search matches aliases and country in HTML and API after a real record import" do
     get api_v1_research_organizations_path, params: { q: "jHu", country: "us" }
     assert_response :success
