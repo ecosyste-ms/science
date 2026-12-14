@@ -36,12 +36,7 @@ Rails.application.routes.draw do
         member { get :repositories }
         resources :versions, only: [:index, :show], controller: :package_versions
       end
-      resources :issues do
-        collection do
-          get :good_first_issue_counts
-        end
-      end
-      resources :jobs
+      resources :issues, only: :index
       resources :projects, constraints: { id: /.*/ }, only: [:index, :show] do
         resources :releases, only: [:index, :show]
         collection do
