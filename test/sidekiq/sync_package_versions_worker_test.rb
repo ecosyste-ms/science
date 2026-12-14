@@ -351,6 +351,7 @@ class SyncPackageVersionsWorkerTest < ActiveSupport::TestCase
   def version
     {
       "id" => 101, "number" => "1.0", "published_at" => "2026-01-01T00:00:00Z",
+      "registry_published_at" => "2026-01-01T00:00:00Z",
       "created_at" => "2026-01-02T00:00:00Z", "updated_at" => "2026-01-03T00:00:00Z",
       "licenses" => "MIT", "integrity" => "sha256-abc", "status" => nil, "immutable" => nil,
       "metadata" => { "gitHead" => "a" * 40 }, "related_tag" => { "name" => "v1.0", "sha" => "a" * 40 },

@@ -1,11 +1,14 @@
 class SearchSeedYear
+  RELEASE_DATE_ECOSYSTEMS = %w[cargo conda cran deno hackage julia npm nuget opam pub pypi rubygems].freeze
+
   attr_reader :release_dates, :tag_dates, :version_dates
 
   def initialize(projects)
     ids = projects.map(&:id)
     @release_dates = summarize(Release.where(project_id: ids).where.not(uuid: [nil, ""]).where(draft: [nil, false]), :project_id, :published_at)
     @tag_dates = summarize(Release.where(project_id: ids).where.not(tag_fetched_at: nil), :project_id, :tag_published_at)
-    @version_dates = summarize(PackageVersion.where(package_id: projects.flat_map { |project| project.published_package_records.map(&:id) }), :package_id, :published_at)
+    package_ids = projects.flat_map { |project| project.published_package_records.map(&:id) }
+    @version_dates = PackageVersion.publication_summary(package_ids)
   end
 
   def summarize(scope, foreign_key, date_column)
@@ -29,7 +32,8 @@ class SearchSeedYear
         source_url: url, completed_at: state["completed_at"], supports_bound: !!complete,
       }
     end
-    build(evidence, supported: evidence.any? && evidence.all? { |item| item[:supports_bound] })
+    earliest = evidence.filter_map { |item| parse_date(item[:date]) }.min
+    build(evidence, earliest: earliest, supported: evidence.any? && evidence.all? { |item| item[:supports_bound] })
   end
 
   def for_package(entry, project)
@@ -38,22 +42,22 @@ class SearchSeedYear
       next unless date
 
       { source: "#{item.fetch(:source)}.first_release_published_at", date: date.iso8601,
-        supports_bound: true }
+        supports_bound: false }
     end
     package = project.published_package_records.find { |record| record.id == entry[:package_id] }
-    if package
-      state = package.version_sync_state
-      summary = version_dates.fetch(package.id, {})
-      if summary[:date]
-        complete = complete_scan?(state) && state["url"].present? && state["synced_through"].present? &&
-          state.slice("url", "project_id", "ecosystems_id") == PackageVersionSync.new(package).source_identity &&
-          summary[:total] == summary[:dated]
-        evidence << { source: "package_versions.published_at", date: summary[:date].iso8601,
-          records: summary[:total], dated_records: summary[:dated], source_url: state["url"], completed_at: state["completed_at"],
-          supports_bound: !!complete }
-      end
-    end
-    build(evidence, supported: evidence.any? { |item| item[:supports_bound] })
+    summary = package && version_dates[package.id]
+    return build(evidence, earliest: nil, supported: false) unless summary
+
+    state = package.version_sync_state
+    eligible = RELEASE_DATE_ECOSYSTEMS.include?(entry[:ecosystem].to_s.downcase)
+    supported = eligible && complete_scan?(state) && state["url"].present? && state["synced_through"].present? &&
+      state.slice("url", "project_id", "ecosystems_id") == PackageVersionSync.new(package).source_identity &&
+      summary[:total] == summary[:dated]
+    evidence << { source: "package_versions.registry_published_at", date: summary[:date],
+      records: summary[:total], dated_records: summary[:dated], fallback_records: summary[:fallback],
+      unverified_records: summary[:unverified], source_url: state["url"], completed_at: state["completed_at"],
+      supports_bound: supported }
+    build(evidence, earliest: eligible ? parse_date(summary[:date]) : nil, supported: supported)
   end
 
   def complete_scan?(state)
@@ -69,8 +73,7 @@ class SearchSeedYear
     nil
   end
 
-  def build(evidence, supported:)
-    earliest = evidence.filter_map { |item| parse_date(item[:date]) }.min
+  def build(evidence, supported:, earliest:)
     {
       earliest_release_at: earliest&.iso8601,
       suggested_start_year: supported && earliest ? earliest.year - 1 : nil,

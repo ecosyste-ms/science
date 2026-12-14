@@ -102,12 +102,18 @@ Each project and package has its own `search_year` object. For example:
   "earliest_release_at": "2012-05-01T00:00:00Z",
   "suggested_start_year": 2011,
   "evidence": [
-    {"source": "package.first_release_published_at", "date": "2012-05-01T00:00:00Z", "supports_bound": true}
+    {"source": "package_versions.registry_published_at", "date": "2012-05-01T00:00:00.000000Z", "records": 3, "dated_records": 3, "fallback_records": 0, "unverified_records": 0, "supports_bound": true}
   ]
 }
 ```
 
-An explicit package `first_release_published_at` supports a bound. Collected package versions support one after a completed initial scan for the current package identity, with no conflicts or undated versions. Project release history requires every configured tag and release source to have completed a scan for its current URL, without conflicts, an active or incomplete scan, errors, or undated records. Draft forge releases are excluded. Evidence includes the source field, source URL and scan completion time where available, plus total and dated record counts for collected histories.
+Package summaries can use catalogue ingestion times for `first_release_published_at`. The export retains these values in `evidence` with `supports_bound: false` and excludes them from both year calculations.
+
+Package bounds require a completed scan for the current package identity, with no conflicts and a source date for every version. The export uses publication or upload dates for Cargo, Conda, CRAN, Deno, Hackage, Julia, npm, NuGet, opam, Pub, PyPI and RubyGems. Other adapters can supply build or update times, so their timestamps appear only in the evidence.
+
+The versions API retains `published_at` for display and exposes the stored adapter timestamp as `registry_published_at`. A `published_at_source` of `catalogue` counts towards `fallback_records`. Older responses without the new field count towards `unverified_records`, even when the publication and creation timestamps differ. On the next due sync, `package.sync_versions` starts a full scan for older checkpoints before resuming incremental updates.
+
+Project release history requires every configured tag and release source to have completed a scan for its current URL, without conflicts, an active or incomplete scan, errors, or undated records. Draft forge releases are excluded. Evidence includes the source field, source URL and scan completion time where available, plus total and dated record counts for collected histories.
 
 The suggested year is one year before the earliest retained date, to allow for preprints. An observed date can remain in `earliest_release_at` while `suggested_start_year` is null because the history is incomplete. Missing evidence also produces a null bound. Repository creation and record update dates are not release dates. Project dates do not become package dates, and a package date does not set its project's bound.
 

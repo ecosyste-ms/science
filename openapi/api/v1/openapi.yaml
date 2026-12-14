@@ -571,6 +571,39 @@ paths:
                 $ref: "#/components/schemas/SoftwareResults"
         400:
           description: Invalid query, limit or cursor
+  /packages/{package_id}/versions:
+    get:
+      operationId: getPackageVersions
+      tags: [packages]
+      parameters:
+        - {name: package_id, in: path, required: true, schema: {type: integer}}
+        - {name: page, in: query, schema: {type: integer}}
+        - {name: per_page, in: query, schema: {type: integer}}
+      responses:
+        200:
+          description: Stored versions ordered by published_at descending, with undated versions last.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {"$ref": "#/components/schemas/PackageVersion"}
+        404:
+          description: Package unavailable
+  /packages/{package_id}/versions/{id}:
+    get:
+      operationId: getPackageVersion
+      tags: [packages]
+      parameters:
+        - {name: package_id, in: path, required: true, schema: {type: integer}}
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        200:
+          description: Stored version for this package
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/PackageVersion"}
+        404:
+          description: Package or version unavailable
   /packages/{id}/repositories:
     get:
       operationId: getPackageRepositories
@@ -2046,6 +2079,12 @@ components:
                 type: integer
               dated_records:
                 type: integer
+              fallback_records:
+                type: integer
+                description: Versions with a catalogue display date and no adapter timestamp.
+              unverified_records:
+                type: integer
+                description: Versions without usable date provenance in the source response.
               supports_bound:
                 type: boolean
     SearchSeed:
@@ -2235,6 +2274,30 @@ components:
           type: string
           format: date-time
           nullable: true
+    PackageVersion:
+      type: object
+      properties:
+        id: {type: integer}
+        package_id: {type: integer}
+        ecosystems_id: {type: integer}
+        number: {type: string}
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Display date supplied by Packages, which can fall back to catalogue creation time.
+        registry_published_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Stored adapter timestamp before fallback. Some adapters store build or update times.
+        published_at_source:
+          type: string
+          enum: [adapter, catalogue, missing, unknown]
+          description: Unknown indicates absent or invalid provenance. Missing indicates both dates are absent.
+        ecosystems_created_at: {type: string, format: date-time, nullable: true}
+        ecosystems_updated_at: {type: string, format: date-time, nullable: true}
+        fetched_at: {type: string, format: date-time}
     Package:
       type: object
       properties:

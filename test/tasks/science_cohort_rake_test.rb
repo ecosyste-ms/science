@@ -34,7 +34,7 @@ class ScienceCohortRakeTest < ActiveSupport::TestCase
     assert_equal "repeatable_read, read_only", records.first.dig("data", "source_isolation")
     assert_equal project.id, records[1].dig("data", "project_id")
     assert_equal "unchecked", records[1].dig("data", "swhids", "status")
-    assert_equal 2011, records[1].dig("data", "packages").sole.dig("search_year", "suggested_start_year")
+    assert_nil records[1].dig("data", "packages").sole.dig("search_year", "suggested_start_year")
     assert_equal package.id, records[2].dig("data", "id")
     assert_equal 1, records[2].dig("data", "scientific_projects_count")
     assert_equal result.fetch("snapshot_id"), records.last.dig("data", "snapshot_id")

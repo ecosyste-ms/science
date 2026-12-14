@@ -33,6 +33,7 @@ class PackageVersion < ApplicationRecord
 
     version = by_id || by_number || package.package_versions.new(ecosystems_id: source_id)
     attributes = payload.slice(*SOURCE_ATTRIBUTES)
+    attributes["publication_evidence"] = date_evidence(payload)
     attributes["metadata"] ||= {} if attributes.key?("metadata")
     attributes["ecosystems_created_at"] = payload["created_at"] if payload.key?("created_at")
     attributes["ecosystems_updated_at"] = payload["updated_at"] if payload.key?("updated_at")
@@ -43,6 +44,40 @@ class PackageVersion < ApplicationRecord
       version.save!
     end
     version
+  end
+
+  def self.date_evidence(payload)
+    return unless payload.key?("registry_published_at")
+
+    value = payload["registry_published_at"]
+    return unless value.nil? || value.is_a?(String)
+
+    date = Time.iso8601(value).utc.iso8601(6) unless value.nil?
+    { "registry_published_at" => date }
+  rescue ArgumentError
+    nil
+  end
+
+  def registry_published_at
+    publication_evidence&.fetch("registry_published_at", nil)
+  end
+
+  def published_at_source
+    return "unknown" unless publication_evidence
+    return "adapter" if registry_published_at
+
+    published_at ? "catalogue" : "missing"
+  end
+
+  def self.publication_summary(package_ids)
+    date = "publication_evidence->>'registry_published_at'"
+    where(package_id: package_ids).group(:package_id).pluck(:package_id,
+      Arel.sql("MIN(#{date})"), Arel.sql("COUNT(*)"), Arel.sql("COUNT(#{date})"),
+      Arel.sql("COUNT(*) FILTER (WHERE publication_evidence IS NOT NULL AND #{date} IS NULL AND published_at IS NOT NULL)"),
+      Arel.sql("COUNT(*) FILTER (WHERE publication_evidence IS NULL)")
+    ).to_h do |id, earliest, total, dated, fallback, unverified|
+      [id, { date: earliest, total: total, dated: dated, fallback: fallback, unverified: unverified }]
+    end
   end
 
   def match_release

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_160100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_093000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -537,6 +537,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_160100) do
     t.string "release_match_method"
     t.string "status"
     t.datetime "updated_at", null: false
+    t.jsonb "publication_evidence"
     t.index "package_id, lower((number)::text)", name: "index_package_versions_on_package_and_number", unique: true
     t.index ["package_id", "ecosystems_id"], name: "index_package_versions_on_package_id_and_ecosystems_id", unique: true
     t.index ["package_id", "published_at", "id"], name: "index_package_versions_on_package_and_date", order: { published_at: "DESC NULLS LAST", id: :desc }
