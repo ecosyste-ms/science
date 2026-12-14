@@ -1,6 +1,22 @@
 require 'test_helper'
 
 class Api::V1::ProjectsControllerTest < ActionDispatch::IntegrationTest
+  test "index orders pages by id by default and breaks score ties by id" do
+    projects = 3.times.map do |i|
+      Project.create!(url: "https://github.com/example/item-#{i}", last_synced_at: Time.current, score: i.zero? ? 1 : 2)
+    end
+    projects.second.update_column(:description, "changed")
+    ids = projects.map(&:id)
+    [{}, { sort: "score", order: "desc" }].each do |sort|
+      results = [1, 2].flat_map do |page|
+        get api_v1_projects_path, params: sort.merge(page: page, per_page: 2)
+        assert_response :success
+        response.parsed_body.pluck("id")
+      end
+      assert_equal sort.empty? ? ids : ids.rotate, results
+    end
+  end
+
   test "search orders filtered results by id across pages" do
     projects = 25.times.map do |index|
       Project.create!(url: "https://github.com/pagination/item-#{25 - index}", language: "R", keywords: ["biology"])

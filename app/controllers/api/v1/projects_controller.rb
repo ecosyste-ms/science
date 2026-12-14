@@ -25,7 +25,7 @@ class Api::V1::ProjectsController < Api::V1::ApplicationController
       end
     end
 
-    @pagy, @projects = pagy_countless(@projects)
+    @pagy, @projects = pagy_countless(@projects.order(:id))
   end
 
   def swhids
