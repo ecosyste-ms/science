@@ -109,7 +109,7 @@ class ProjectRepositoryScanner
   def with_checkout(brief_due: false, partial: false, &block)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     origin = @project.repository["clone_url"].presence || @project.url
-    if @project.repository_from_package? && !@revision.to_s.match?(/\A[0-9a-f]{40}\z/)
+    if @project.repository_from_package? && !@revision.to_s.match?(RepositoryCheckout::COMMIT_SHA_PATTERN)
       raise RepositoryCommand::Error, "Model checkout requires a full commit SHA"
     end
     opened = false

@@ -25,7 +25,7 @@ class HuggingFacePackageScanner
     @revision = parsed.version
     unless parsed.type == "huggingface" && parsed.namespace.present? &&
         [parsed.namespace, parsed.name].all? { |part| part.match?(/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/) } &&
-        parsed.qualifiers.blank? && parsed.subpath.blank? && revision.to_s.match?(/\A[0-9a-f]{40}\z/) &&
+        parsed.qualifiers.blank? && parsed.subpath.blank? && revision.to_s.match?(RepositoryCheckout::COMMIT_SHA_PATTERN) &&
         revision == version.number && parsed.with(version: nil).to_s == package.purl &&
         package.package_registry.name.casecmp?("huggingface.co")
       raise ArgumentError, "Expected a Hugging Face package version pinned to a commit SHA"

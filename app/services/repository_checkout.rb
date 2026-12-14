@@ -2,13 +2,14 @@ require "tmpdir"
 require "shellwords"
 
 class RepositoryCheckout
+  COMMIT_SHA_PATTERN = /\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/
   DISK_LIMIT_ERROR = "repository disk limit exceeded".freeze
   PARTIAL_BLOB_LIMIT = 1.megabyte
 
   attr_reader :command, :skipped_paths, :skipped_file_paths
 
   def initialize(origin, revision: nil, skip_lfs: false, disk_limit: 500.megabytes, partial: false)
-    raise ArgumentError, "Expected a full commit SHA" if revision && !revision.match?(/\A[0-9a-f]{40}\z/)
+    raise ArgumentError, "Expected a full commit SHA" if revision && !revision.match?(COMMIT_SHA_PATTERN)
 
     @origin = origin
     @revision = revision
@@ -37,7 +38,8 @@ class RepositoryCheckout
       git = ["git", *self.class.credentials(@origin)]
       git += ["-c", "filter.lfs.process=", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.required=false"] if @skip_lfs
       if @revision
-        runner.run([*git, "init", checkout])
+        object_format = @revision.length == 64 ? "sha256" : "sha1"
+        runner.run([*git, "init", "--object-format=#{object_format}", checkout])
         @command = [*git, "-C", checkout, "fetch", "--depth", "1", "--no-tags", "--", @origin, @revision]
         runner.run(command)
         runner.run([*git, "-C", checkout, "checkout", "--detach", @revision])

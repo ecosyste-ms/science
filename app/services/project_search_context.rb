@@ -86,7 +86,7 @@ class ProjectSearchContext
       project.brief["revision"]
     end
     return if scanned_revision.present? && file["revision"] != scanned_revision
-    return unless file["revision"].to_s.match?(/\A[0-9a-f]{40}\z/) && file["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/) &&
+    return unless file["revision"].to_s.match?(RepositoryCheckout::COMMIT_SHA_PATTERN) && file["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/) &&
       file["url"].to_s.include?("/#{file['revision']}/")
 
     file.slice("url", "path", "revision", "sha256").merge(value: file["excerpt"], source: "readme.excerpt")
