@@ -44,9 +44,11 @@ class PackageVersionSync
       if state.fetch("page", 1) == 1
         @state = state.except("conflicts", "conflict_examples", "updated_after")
         @state["scan_started_at"] = Time.current.iso8601
+        @state.delete("synced_through") unless state["publication_evidence"]
         if state["synced_through"]
           @state["updated_after"] = (Time.iso8601(state["synced_through"]) - OVERLAP).iso8601
         end
+        @state["publication_evidence"] = true
       end
       @token = SecureRandom.uuid
       @state = state.merge(source_identity).merge(
@@ -69,7 +71,8 @@ class PackageVersionSync
       return unless current_claim?
 
       records.each do |payload|
-        PackageVersion.import!(package, payload)
+        version = PackageVersion.import!(package, payload)
+        @state["publication_evidence"] = false unless version.publication_evidence
       rescue PackageVersion::IdentityConflict => error
         @state["conflicts"] = state.fetch("conflicts", 0) + 1
         @state["conflict_examples"] ||= []

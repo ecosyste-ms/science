@@ -195,7 +195,7 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
       assert_equal [1, 1, 1, nil], db.get_first_row("SELECT shared_name, ordinary_word, ambiguous, suggested_start_year FROM clues WHERE value = 'star'")
       candidates = db.execute("SELECT project_id, package_entry_id, suggested_start_year FROM clue_candidates WHERE clue_id = (SELECT id FROM clues WHERE value = 'star') ORDER BY project_id, package_entry_id")
       assert_equal [first.id, first.id, second.id], candidates.map(&:first)
-      assert_equal [2010, 2004, nil], candidates.map(&:last)
+      assert_equal [2010, nil, nil], candidates.map(&:last)
       assert_equal [0, 1, 1], db.get_first_row("SELECT shared_name, ordinary_word, ambiguous FROM clues WHERE value = 'sage'")
       assert_equal [1, nil], db.get_first_row("SELECT shared_name, ordinary_word FROM clues WHERE value = 'climate lab'")
       assert_equal ["Climate\t Lab", "Climate\u00a0Lab"], db.execute(<<~SQL).flatten
@@ -515,10 +515,51 @@ class SearchSeedsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "version refresh exports incomplete, corrected and fallback dates separately" do
+    registry = create(PackageRegistry, name: "pypi.org", url: "https://pypi.org", ecosystem: "pypi", purl_type: "pypi")
+    project = create(Project, url: "https://github.com/clues/dates", science_score: 50)
+    packages = %w[incomplete corrected fallback].map.with_index do |name, index|
+      url = "https://packages.ecosyste.ms/api/v1/registries/pypi.org/packages/#{name}/versions"
+      package = create(Package, name: name, package_registry: registry, published_by_project: project,
+        ecosystems_id: index + 1, purl: "pkg:pypi/#{name}", metadata: { "versions_url" => url })
+      package.update!(version_sync_state: PackageVersionSync.new(package).source_identity.merge(
+        "page" => 1, "completed_at" => 2.days.ago.iso8601, "synced_through" => 2.days.ago.iso8601))
+      created = "2026-01-01T00:00:00Z"
+      create(PackageVersion, package: package, number: "1.0", ecosystems_id: 101, published_at: created, fetched_at: 1.week.ago)
+      date = "2012-06-01T00:00:00Z" unless name == "fallback"
+      payload = { id: 101, number: "1.0", published_at: date || created, registry_published_at: date, created_at: created }
+      headers = name == "incomplete" ? { "Link" => %(<#{url}?page=2>; rel="next") } : {}
+      stub_request(:get, url).with(query: { per_page: "100", page: "1", sort: "created_at", order: "asc" })
+        .to_return(body: [payload].to_json, headers: headers)
+      SyncPackageVersionsWorker.new.perform(package.id)
+      package
+    end
+
+    capture_io { Rake::Task["search_seeds:export"].invoke }
+
+    SQLite3::Database.new(ENV.fetch("OUTPUT")) do |db|
+      incomplete, corrected, fallback = packages.map do |package|
+        JSON.parse(db.get_first_value("SELECT search_year FROM packages WHERE package_id = ?", package.id))
+      end
+      assert_equal "2012-06-01T00:00:00Z", incomplete["earliest_release_at"]
+      assert_nil incomplete["suggested_start_year"]
+      assert_equal 2011, corrected["suggested_start_year"]
+      assert_equal "package_versions.registry_published_at", corrected["evidence"].sole.fetch("source")
+      assert_nil fallback["earliest_release_at"]
+      assert_nil fallback["suggested_start_year"]
+      assert_equal 1, fallback["evidence"].sole.fetch("fallback_records")
+    end
+  ensure
+    SyncPackageVersionsWorker.jobs.clear
+  end
+
   test "shared clue year covers the earliest known candidate when all candidate bounds are known" do
     [2012, 2001].each_with_index do |year, index|
-      create(Project, url: "https://github.com/clues/#{index}", name: "Project#{index}", science_score: 50,
-        packages: [{ "name" => "SharedName", "first_release_published_at" => "#{year}-01-01T00:00:00Z" }])
+      url = "https://repos.example/#{index}/releases"
+      project = create(Project, url: "https://github.com/clues/#{index}", name: "SharedName", science_score: 50,
+        repository: { "releases_url" => url },
+        release_sync_state: { "releases" => { "url" => url, "completed_at" => Time.current.iso8601 } })
+      create(Release, project: project, uuid: "release-#{index}", tag_name: "v1", published_at: "#{year}-01-01")
     end
 
     capture_io { Rake::Task["search_seeds:export"].invoke }

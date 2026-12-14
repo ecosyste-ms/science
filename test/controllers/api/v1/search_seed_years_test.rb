@@ -1,6 +1,76 @@
 require "test_helper"
 
 class Api::V1::SearchSeedYearsTest < ActionDispatch::IntegrationTest
+  test "version sync separates legacy dates, catalogue fallbacks and coincident source dates through both APIs" do
+    owner = project("sync")
+    registry = PackageRegistry.create!(name: "pypi.org", url: "https://pypi.org", ecosystem: "PyPI", purl_type: "pypi")
+    url = "https://packages.ecosyste.ms/api/v1/registries/pypi.org/packages/tool/versions"
+    tool = package(owner, registry, "tool", "versions_url" => url, "first_release_published_at" => "2000-01-01T00:00:00Z")
+    date = "2026-01-01T00:00:00Z"
+    payload = { "id" => 10, "number" => "1.0", "created_at" => date, "published_at" => date, "metadata" => { "tag" => "v1" } }
+    query = { sort: "created_at", order: "asc", per_page: "100", page: "1" }
+    stub_request(:get, url).with(query: query).to_return(
+      { body: [payload].to_json },
+      { body: [payload.merge("registry_published_at" => nil)].to_json }
+    )
+    SyncPackageVersionsWorker.new.perform(tool.id)
+    version = tool.package_versions.sole
+    assert_nil version.publication_evidence
+    get api_v1_package_version_url(tool, version)
+    assert_response :success
+    assert_equal "unknown", response.parsed_body.fetch("published_at_source")
+    year = package_year
+    assert_nil year["earliest_release_at"]
+    assert_nil year["suggested_start_year"]
+    assert_equal 1, year["evidence"].last.fetch("unverified_records")
+
+    travel 2.days do
+      SyncPackageVersionsWorker.new.perform(tool.id)
+      assert_equal({ "registry_published_at" => nil }, version.reload.publication_evidence)
+      get api_v1_package_versions_url(tool)
+      assert_response :success
+      row = response.parsed_body.sole
+      assert_nil row.fetch("registry_published_at")
+      assert_equal "catalogue", row.fetch("published_at_source")
+      assert_equal Time.iso8601(date), Time.iso8601(row.fetch("published_at"))
+      assert_equal row["published_at"], row["ecosystems_created_at"]
+      assert_equal payload["metadata"], row["metadata"]
+      year = package_year
+      assert_nil year["earliest_release_at"]
+      assert_nil year["suggested_start_year"]
+      assert_equal 1, year["evidence"].last.fetch("fallback_records")
+      assert_equal 0, year["evidence"].last.fetch("dated_records")
+    end
+
+    since = (Time.iso8601(tool.reload.version_sync_state.fetch("synced_through")) - 5.minutes).iso8601
+    stub_request(:get, url).with(query: query.merge(updated_after: since))
+      .to_return(body: [payload.merge("registry_published_at" => date)].to_json)
+    travel 4.days do
+      SyncPackageVersionsWorker.new.perform(tool.id)
+      assert_equal Time.iso8601(date), Time.iso8601(version.reload.registry_published_at)
+      get api_v1_package_version_url(tool, version)
+      assert_response :success
+      assert_equal "adapter", response.parsed_body.fetch("published_at_source")
+      assert_equal Time.iso8601(date), Time.iso8601(response.parsed_body.fetch("registry_published_at"))
+      year = package_year
+      assert_equal date, year["earliest_release_at"]
+      assert_equal 2025, year["suggested_start_year"]
+      assert_equal [false, true], year["evidence"].pluck("supports_bound")
+    end
+
+    registry.update!(ecosystem: "Docker")
+    year = package_year
+    assert_nil year["earliest_release_at"]
+    assert_nil year["suggested_start_year"]
+    assert_equal false, year["evidence"].last["supports_bound"]
+  end
+
+  def package_year
+    get "/api/v1/projects/search_seeds"
+    assert_response :success
+    response.parsed_body.sole.fetch("packages").sole.fetch("search_year")
+  end
+
   test "retains release evidence and only suggests a bound for completed dated histories" do
     complete = project("complete")
     release(complete, "v1", "2012-05-01", tag_date: "2011-06-01")
@@ -38,7 +108,7 @@ class Api::V1::SearchSeedYearsTest < ActionDispatch::IntegrationTest
     assert_equal 2006, records.fetch(tags_only.id).dig("search_year", "suggested_start_year")
   end
 
-  test "keeps package bounds separate and distinguishes explicit first dates from incomplete collected versions" do
+  test "only complete dated version histories support package bounds" do
     owner = project("packages")
     release(owner, "v1", "2010-01-01", tag_date: "2010-01-01")
     registry = PackageRegistry.create!(name: "pypi.org", url: "https://pypi.org", ecosystem: "pypi", purl_type: "pypi")
@@ -51,7 +121,8 @@ class Api::V1::SearchSeedYearsTest < ActionDispatch::IntegrationTest
     undated.update!(version_sync_state: PackageVersionSync.new(undated).source_identity.merge(
       "page" => 1, "completed_at" => Time.current.iso8601, "synced_through" => Time.current.iso8601))
     [complete, incomplete, undated].each do |item|
-      PackageVersion.import!(item, { "id" => item.id, "number" => "1.0", "published_at" => "2014-01-01T00:00:00Z" })
+      PackageVersion.import!(item, { "id" => item.id, "number" => "1.0", "published_at" => "2014-01-01T00:00:00Z",
+        "registry_published_at" => "2014-01-01T00:00:00Z" })
     end
     PackageVersion.import!(undated, { "id" => undated.id + 10000, "number" => "2.0" })
     owner.update!(packages: [{ "name" => "legacy", "first_release_published_at" => "2001-01-01T00:00:00Z" },
@@ -63,13 +134,14 @@ class Api::V1::SearchSeedYearsTest < ActionDispatch::IntegrationTest
     record = response.parsed_body.sole
     assert_equal 2009, record.dig("search_year", "suggested_start_year")
     entries = record.fetch("packages").index_by { |item| item["package_id"] }
-    assert_equal 2007, entries.fetch(explicit.id).dig("search_year", "suggested_start_year")
+    assert_nil entries.fetch(explicit.id).dig("search_year", "suggested_start_year")
+    assert_nil entries.fetch(explicit.id).dig("search_year", "earliest_release_at")
     assert_equal 2013, entries.fetch(complete.id).dig("search_year", "suggested_start_year")
     assert_nil entries.fetch(incomplete.id).dig("search_year", "suggested_start_year")
     assert_equal false, entries.fetch(incomplete.id).dig("search_year", "evidence").sole.fetch("supports_bound")
     assert_nil entries.fetch(undated.id).dig("search_year", "suggested_start_year")
     legacy = record.fetch("packages").find { |item| item["seeds"].any? { |seed| seed["value"] == "legacy" } }
-    assert_equal 2000, legacy.dig("search_year", "suggested_start_year")
+    assert_nil legacy.dig("search_year", "suggested_start_year")
     assert_equal "project.packages[0].first_release_published_at", legacy.dig("search_year", "evidence").sole.fetch("source")
   end
 
