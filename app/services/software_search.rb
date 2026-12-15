@@ -1,6 +1,32 @@
 class SoftwareSearch
   KINDS = (%w[name repository_url homepage_url purl] + SoftwareIdentifier::SCHEMES).freeze
 
+  def self.project_page(query:, keywords:, language:, page:, limit:)
+    scope = listed_projects(query)
+    scope = scope.keyword(keywords) if keywords.present?
+    scope = scope.language(language) if language.present?
+
+    rows = scope.order(Arel.sql("(science_score + COALESCE(score, 0)) DESC"), id: :asc)
+      .limit(limit).offset([page - 1, 0].max * limit)
+      .pluck(:id, Arel.sql("COUNT(*) OVER ()"))
+    count = rows.empty? && page > 1 ? scope.count : rows.first&.last.to_i
+    results = Project.visible.listed.in_order_of(:id, rows.map(&:first)).includes(project_fields: :field)
+    [count, results.to_a]
+  end
+
+  def self.listed_projects(query)
+    return Project.visible.listed if query.blank?
+
+    matches = projects(query)
+    return matches.visible.listed if query.to_s.strip.length < 3
+
+    # The name and URL trigram indexes only cover projects with positive scores.
+    Project.visible.where("projects.id IN (? UNION ? UNION ?)",
+      matches.where("science_score > 0").select(:id),
+      matches.operator_admitted.select(:id),
+      matches.registry_catalogued.select(:id))
+  end
+
   def self.projects(query)
     value = query.to_s.strip.unicode_normalize(:nfc)
     pattern = "%#{Project.sanitize_sql_like(value)}%"

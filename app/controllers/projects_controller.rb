@@ -34,23 +34,11 @@ class ProjectsController < ApplicationController
   end
 
   def search
-    @scope = Project.visible.includes(project_fields: :field).listed
-
-    if params[:q].present?
-      @scope = @scope.merge(SoftwareSearch.projects(params[:q]))
-    end
-
-    if params[:keywords].present?
-      @scope = @scope.keyword(params[:keywords])
-    end
-
-    if params[:language].present?
-      @scope = @scope.language(params[:language])
-    end
-
-    @scope = @scope.order(Arel.sql('(science_score + COALESCE(score, 0)) DESC'), id: :asc)
-
-    @pagy, @projects = pagy(@scope, limit: 20)
+    page = pagy_get_page({})
+    limit = 20
+    count, @projects = SoftwareSearch.project_page(query: params[:q], keywords: params[:keywords],
+      language: params[:language], page: page, limit: limit)
+    @pagy = Pagy.new(count: count, page: page, limit: limit)
   end
 
   def lookup
