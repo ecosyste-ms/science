@@ -240,6 +240,13 @@ class Project < ApplicationRecord
     where(id: ProjectExternalSoftwareRecord.confirmed_identifier_matches.select(:project_id))
   }
   scope :model_projects, -> { where(model: true) }
+  scope :for_project_cards, -> {
+    # Only model names can fall back to package metadata or README headings.
+    select(:id, :url, :name, :description, :repository, :category, :sub_category,
+      :keywords, :last_synced_at, :score, :science_score, :model,
+      "CASE WHEN projects.model THEN projects.packages END AS packages",
+      "CASE WHEN projects.model THEN projects.readme END AS readme").readonly
+  }
   scope :eligible_for_brief, -> {
     # Keep dependency checks per package instead of expanding all scientific dependencies.
     dependency = Package.direct_scientific_dependencies

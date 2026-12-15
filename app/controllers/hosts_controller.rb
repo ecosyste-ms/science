@@ -6,7 +6,7 @@ class HostsController < ApplicationController
   end
 
   def show
-    @scope = @host.projects.visible.in_catalogue.includes(project_fields: :field)
+    @scope = @host.projects.visible.in_catalogue.for_project_cards.includes(project_fields: :field)
 
     if params[:sort].present? || params[:order].present?
       sort = sanitize_sort(Project.sortable_columns, default: 'science_score')
@@ -15,6 +15,6 @@ class HostsController < ApplicationController
       @scope = @scope.order(science_score: :desc, score: :desc)
     end
 
-    @pagy, @projects = pagy_countless(@scope)
+    @pagy, @projects = pagy_countless(@scope.order(id: :asc))
   end
 end
