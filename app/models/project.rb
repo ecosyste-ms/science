@@ -780,8 +780,24 @@ class Project < ApplicationRecord
   end
 
   def self.by_package_downloads
-    where("jsonb_array_length(COALESCE(packages::jsonb, '[]'::jsonb)) > 0")
-      .order(Arel.sql("COALESCE((SELECT SUM((package->>'downloads')::numeric) FROM jsonb_array_elements(packages::jsonb) AS package), 0) DESC"), id: :desc)
+    totals = <<~SQL.squish
+      JOIN LATERAL (
+        SELECT COALESCE(SUM(downloads), 0) AS downloads
+        FROM json_to_recordset(projects.packages) AS package(downloads numeric)
+        HAVING COUNT(*) > 0
+      ) totals ON TRUE
+    SQL
+    # Skip stored empty arrays before expanding the JSON. HAVING also catches spaced arrays.
+    where("projects.packages::text <> '[]'").joins(totals)
+      .order(Arel.sql("totals.downloads DESC"), id: :desc)
+  end
+
+  def self.package_ranking_page(page:, limit:)
+    ranked = packages_sorted
+    rows = ranked.limit(limit).offset([page - 1, 0].max * limit).pluck(:id, Arel.sql("COUNT(*) OVER ()"))
+    # An out-of-range page has no row carrying the total for the navigation links.
+    count = rows.empty? && page > 1 ? ranked.count : rows.first&.last.to_i
+    [count, visible.listed.in_order_of(:id, rows.map(&:first))]
   end
 
   def self.all_package_and_project_names

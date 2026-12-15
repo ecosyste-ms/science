@@ -694,7 +694,9 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
       instantiated += event.payload[:record_count] if event.payload[:class_name] == 'Project'
     end
     ActiveSupport::Notifications.subscribed(subscriber, 'instantiation.active_record') do
-      get packages_projects_url
+      assert_no_queries_match(/SELECT COUNT\(\*\) FROM "projects"/i) do
+        get packages_projects_url
+      end
     end
     assert_response :success
     assert_equal ids.reverse.first(20), assigns(:projects).map(&:id)
@@ -706,6 +708,34 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal ids.reverse.last(5), assigns(:projects).map(&:id)
     assert_select '.card.project', count: 5
+
+    get packages_projects_url, params: { page: 3 }
+    assert_response :success
+    assert_empty assigns(:projects)
+    assert_equal 25, assigns(:pagy).count
+    assert_select 'a[href*="page=2"]'
+
+    get packages_projects_url, params: { page: 0 }
+    assert_response :success
+    assert_equal ids.reverse.first(20), assigns(:projects).map(&:id)
+
+    get packages_projects_url, params: { page: 10**20 }
+    assert_response :success
+    assert_empty assigns(:projects)
+    assert_equal 25, assigns(:pagy).count
+  end
+
+  test "package rankings keep zero-download projects and break ties by descending id" do
+    package = { "name" => "example", "registry" => { "name" => "npm" } }
+    @project.update_columns(packages: [package.merge("downloads" => nil)])
+    tied = Project.create!(url: "https://github.com/test/tie", science_score: 8, packages: [package])
+    Project.create!(url: "https://github.com/test/empty", science_score: 8, packages: [])
+
+    get packages_projects_url
+
+    assert_response :success
+    assert_equal [tied.id, @project.id], assigns(:projects).map(&:id)
+    assert_equal 2, assigns(:pagy).count
   end
 
   test "index sorts by allowlisted column" do
