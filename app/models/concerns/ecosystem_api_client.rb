@@ -26,8 +26,9 @@ module EcosystemApiClient
   end
 
   class_methods do
-    def ecosystem_http_get(url)
+    def ecosystem_http_get(url, timeout: nil)
       conn = Faraday.new(url: url) do |faraday|
+        faraday.options.timeout = timeout if timeout
         faraday.headers['User-Agent'] = 'science.ecosyste.ms'
         faraday.headers['X-API-Key'] = ENV['ECOSYSTEMS_API_KEY'] if ENV['ECOSYSTEMS_API_KEY']
         faraday.request :instrumentation

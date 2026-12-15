@@ -16,12 +16,35 @@ class SubmissionsControllerTest < ActionDispatch::IntegrationTest
     SidekiqUniqueJobs::Digests.new.delete_by_pattern("#{prefix}:*")
   end
 
+  def stub_lookup(url, status: 200)
+    stub_request(:get, "https://repos.ecosyste.ms/api/v1/repositories/lookup").with(query: { url: url })
+      .to_return(status: status, body: "{}")
+  end
+
+  test "a repository that cannot be found is not added" do
+    lookup = stub_lookup("https://github.com/numpy/missing", status: 404)
+    post submissions_path, params: { url: "https://github.com/numpy/missing" }
+    assert_response :unprocessable_entity
+    assert_requested lookup
+    assert_empty Project.all
+    assert_empty SyncProjectWorker.jobs
+  end
+
+  test "the rate limit counts the visitor address sent by the proxy" do
+    stub_lookup("https://github.com/numpy/numpy")
+    keys = []
+    SubmissionsController.cache_store.stubs(:increment).with { |key, *| keys << key }.returns(1)
+    post submissions_path, params: { url: "https://github.com/numpy/numpy" }, headers: { "CF-Connecting-IP" => "203.0.113.7" }
+    assert_match "203.0.113.7", keys.sole
+  end
+
   test "a search miss leads to the form and a normalized project awaiting sync" do
     get search_projects_path(q: "numpy")
     assert_select "a[href=?]", new_submission_path
     get new_submission_path
     assert_select "form[action=?][method=post] input[name=url]", submissions_path
 
+    stub_lookup("https://github.com/numpy/numpy")
     assert_difference "Project.count", 1 do
       post submissions_path, params: { url: "https://GitHub.com/NumPy/NumPy.git/" }
     end
@@ -64,6 +87,7 @@ class SubmissionsControllerTest < ActionDispatch::IntegrationTest
     assert_empty ImportSubmittedOrganizationWorker.jobs
     assert_empty SyncProjectWorker.jobs
     assert_empty Project.all
+    stub_lookup("https://gitlab.lab.edu/team/subgroup/tool")
     post submissions_path, params: { url: "https://gitlab.lab.edu/team/subgroup/tool" }
     assert_response :success
     assert_equal "https://gitlab.lab.edu/team/subgroup/tool", Project.sole.url
@@ -86,7 +110,7 @@ class SubmissionsControllerTest < ActionDispatch::IntegrationTest
       ImportSubmittedOrganizationWorker.perform_one
     end
     assert_equal [Project.find_by!(url: "https://github.com/numpy/new").id], SyncProjectWorker.jobs.sole["args"]
-    assert_equal "organization", @host.owners.find_by!(login: "numpy").kind
+    assert_equal "organization", @host.owners.find_by!(login: "NumPy").kind
   end
 
   test "a verified account gets a profile even if all its projects are already indexed" do

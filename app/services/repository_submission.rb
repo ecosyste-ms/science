@@ -23,7 +23,7 @@ class RepositorySubmission
   end
 
   def submit
-    return submit_repository unless login
+    return submit_repository(verify: true) unless login
 
     @owner = Host.find_by_name("GitHub")&.owners&.find_by("lower(login) = ?", login)
     return false if owner && (owner.hidden? || owner.kind == "user")
@@ -32,7 +32,7 @@ class RepositorySubmission
     true
   end
 
-  def submit_repository
+  def submit_repository(verify: false)
     return false unless @url
 
     discovery = ExternalRepositoryDiscovery.new
@@ -40,11 +40,19 @@ class RepositorySubmission
 
     matches = Project.matching_repository_url(@url).limit(2).to_a
     return false if matches.many?
+    return false if matches.empty? && verify && !repository_exists?
 
     @project = matches.first || Project.create(url: @url)
     return false unless project.persisted? && !project.canonical_project_id && !project.hidden_owner?
 
     project.sync_async if project.previously_new_record?
     true
+  end
+
+  def repository_exists?
+    lookup = "https://repos.ecosyste.ms/api/v1/repositories/lookup?url=#{CGI.escape(@url)}"
+    Project.ecosystem_http_get(lookup, timeout: 10).success?
+  rescue Faraday::Error
+    false
   end
 end

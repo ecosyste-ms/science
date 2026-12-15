@@ -1,6 +1,7 @@
 class SubmissionsController < ApplicationController
   protect_from_forgery with: :exception
-  rate_limit to: 5, within: 1.hour, only: :create, with: :too_many_submissions
+  rate_limit to: 5, within: 1.hour, only: :create, with: :too_many_submissions,
+    by: -> { request.headers["CF-Connecting-IP"] || request.remote_ip }
 
   def new
   end

@@ -23,7 +23,7 @@ class ImportSubmittedOrganizationWorker
     end
     unless account
       attributes = owner.slice("kind", "name", "uuid", "website", "description", "icon_url", "repositories_count")
-      host.owners.create!(attributes.merge(login: login, last_synced_at: Time.current))
+      host.owners.create!(attributes.merge(login: owner["login"], last_synced_at: Time.current))
     end
 
     failure = Project.each_github_owner_repository(login) do |url|
