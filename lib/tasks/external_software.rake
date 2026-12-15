@@ -4,6 +4,16 @@ namespace :external_software do
     puts JSON.pretty_generate(ExternalDiscoveryReport.new(source: ENV["SOURCE"]).call)
   end
 
+  desc "Compare stored Science Score signals with external matches (MIN_SCORE inclusive, MAX_SCORE exclusive, LIMIT=20, AFTER=0)"
+  task score_review: :environment do
+    report = ExternalScoreReview.new(
+      min_score: ENV.fetch("MIN_SCORE", Project::SCIENCE_SCORE_THRESHOLD - 5),
+      max_score: ENV.fetch("MAX_SCORE", Project::SCIENCE_SCORE_THRESHOLD),
+      limit: ENV.fetch("LIMIT", 20), after: ENV.fetch("AFTER", 0)
+    )
+    puts JSON.pretty_generate(report.call)
+  end
+
   desc "Catalogue stored Wikidata and swMATH software projects"
   task catalogue_projects: :environment do
     importers = { "wikidata" => WikidataImporter.new, "swmath" => SwmathImporter.new }
