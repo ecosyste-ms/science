@@ -14,10 +14,22 @@ class FilePaperCandidates
     @candidates = {}
   end
 
+  def cff?
+    file["path"].to_s.match?(/\.cff\z/i) ||
+      (file["path"].blank? && text.match?(/\A(?:\uFEFF)?(?:---[\t ]*\r?\n)?cff-version:/))
+  end
+
+  def scoring_identifiers
+    if cff? || text.match?(/^[\t ]*@\w+\s*\{/)
+      extract.map { |row| [row["identifier_kind"], row["identifier"]] } + identifiers(text)
+    else
+      identifiers(text, preserve_line_order: true)
+    end
+  end
+
   def extract(brief_entries: [])
     return extract_html if file["path"].to_s.match?(/\.html?\z/i)
-    return extract_cff if file["path"].to_s.match?(/\.cff\z/i) ||
-      (file["path"].blank? && text.match?(/\A(?:\uFEFF)?(?:---[\t ]*\r?\n)?cff-version:/))
+    return extract_cff if cff?
 
     lines.each_with_index do |line, index|
       identifiers(line).each { |kind, identifier| add(kind, identifier, occurrence(index, index, "text")) }
@@ -108,7 +120,7 @@ class FilePaperCandidates
     []
   end
 
-  def identifiers(value)
+  def identifiers(value, preserve_line_order: false)
     refs = []
     remaining = value.gsub(%r{https?://[^\s<>"'`{}\[\]]+}i) do |raw|
       url = trim(CGI.unescapeHTML(raw))
@@ -152,10 +164,15 @@ class FilePaperCandidates
       end
       " "
     end
+    url_count = refs.size
     remaining.scan(/\barxiv\s*:\s*(#{ARXIV})(?![\w.])/i) { |match| refs << ["arxiv", normalize_arxiv(match.first)] }
     remaining.scan(/\bpmid\s*:\s*([1-9]\d*)(?![\w\/-])/i) { |match| refs << ["pmid", match.first] }
     remaining.scan(%r{(?<![\w.-])arxiv\.org/(?:abs|pdf|html)/(#{ARXIV})}i) { |match| refs << ["arxiv", normalize_arxiv(match.first)] }
     remaining.scan(%r{\b10\.\d{4,9}/[^\s<>"'{}\[\]`]+}i) { |doi| add_doi(refs, trim(doi)) }
+    # URLs are already ordered. Bare identifiers are grouped by syntax and may span lines.
+    if preserve_line_order && refs.size > url_count && refs.size > 1 && value.include?("\n")
+      refs = value.each_line.flat_map { |line| identifiers(line) } + refs
+    end
     refs.uniq
   end
 

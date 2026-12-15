@@ -68,6 +68,40 @@ class ScienceScoreCalculatorTest < ActiveSupport::TestCase
     end
   end
 
+  test "rescoring keeps line order and appends identifiers spanning lines only once" do
+    @project.update!(readme: <<~TEXT)
+      PMID: 12345678
+      See https://doi.org/10.1234/example
+      PMID: 12345678
+      arXiv:
+      2301.12345
+    TEXT
+
+    @project.update_science_score
+    signal = @project.reload.science_score_breakdown.dig("breakdown", "has_publication_identifier")
+    assert_equal [["pmid", "12345678"], ["doi", "10.1234/example"], ["arxiv", "2301.12345"]],
+      signal["identifiers"].pluck("kind", "value")
+    assert_equal 20, @project.science_score
+  end
+
+  test "rescoring retains BibTeX fields and lists the preferred CFF citation first" do
+    @project.update!(readme: <<~BIB, citation_file: <<~CFF)
+      @article{example, title={A study}, pmid={12345678}}
+    BIB
+      ---
+      cff-version: 1.2.0
+      doi: 10.1234/software
+      preferred-citation:
+        type: article
+        doi: 10.1234/article
+    CFF
+
+    @project.update_science_score
+    signal = @project.reload.science_score_breakdown.dig("breakdown", "has_publication_identifier")
+    assert_equal [["pmid", "12345678"], ["doi", "10.1234/article"], ["doi", "10.1234/software"]],
+      signal["identifiers"].pluck("kind", "value")
+  end
+
   test "README BibTeX receives citation credit without a resolved paper" do
     @project.update!(readme: "# Citation\n```bibtex\n@article{method, title={A method}}\n```\n")
     @project.update_science_score
