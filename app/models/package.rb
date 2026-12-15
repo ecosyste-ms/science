@@ -109,8 +109,9 @@ class Package < ApplicationRecord
   before_validation :normalize_ranking_metadata,
     if: :will_save_change_to_metadata?
 
-  def sync_versions
+  def sync_versions(retry_missing: false)
     sync = PackageVersionSync.new(self)
+    sync.retry_missing! if retry_missing
     SyncPackageVersionsWorker.perform_async(id) if sync.due?
   end
 
