@@ -1,5 +1,5 @@
-<% @meta_title = ["search results for #{params[:q]}", params[:keyword], params[:language]].compact.join(" – ") %>
-<% @meta_description = ["search results for #{params[:q]}", params[:keyword], params[:language]].compact.join(" – ") %>
+<% @meta_title = ["search results for #{params[:q]}", params[:keywords], params[:language]].compact.join(" – ") %>
+<% @meta_description = ["search results for #{params[:q]}", params[:keywords], params[:language]].compact.join(" – ") %>
 
 <div class="container-md">
   <% if @projects.any? %>

@@ -101,6 +101,7 @@ class ProjectSearchTest < ActionDispatch::IntegrationTest
     project(name: "Filtered Toolkit", keywords: ["bioinformatics"], repository: { "language" => "Python" })
     project(name: "Filtered Toolkit", keywords: ["visualization"], repository: { "language" => "R" })
     assert_equal [matching.id], search("Filtered Toolkit", keywords: "bioinformatics", language: "R")
+    assert_select "title", /Filtered Toolkit – bioinformatics – R/
   end
 
   test "multiple matching fields do not duplicate projects and tied pages have stable ordering" do
