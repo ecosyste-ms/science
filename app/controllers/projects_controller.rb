@@ -59,7 +59,10 @@ class ProjectsController < ApplicationController
   end
 
   def packages
-    @pagy, @projects = pagy(Project.packages_sorted, limit: 20)
+    page = pagy_get_page({})
+    limit = 20
+    count, @projects = Project.package_ranking_page(page: page, limit: limit)
+    @pagy = Pagy.new(count: count, page: page, limit: limit)
   end
 
   def joss
