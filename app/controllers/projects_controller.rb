@@ -59,7 +59,8 @@ class ProjectsController < ApplicationController
   end
 
   def packages
-    page = pagy_get_page({})
+    # The upper bound keeps the SQL offset within bigint.
+    page = pagy_get_page({}).clamp(1, 2**31 - 1)
     limit = 20
     count, @projects = Project.package_ranking_page(page: page, limit: limit)
     @pagy = Pagy.new(count: count, page: page, limit: limit)

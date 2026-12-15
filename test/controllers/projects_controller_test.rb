@@ -714,6 +714,15 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_empty assigns(:projects)
     assert_equal 25, assigns(:pagy).count
     assert_select 'a[href*="page=2"]'
+
+    get packages_projects_url, params: { page: 0 }
+    assert_response :success
+    assert_equal ids.reverse.first(20), assigns(:projects).map(&:id)
+
+    get packages_projects_url, params: { page: 10**20 }
+    assert_response :success
+    assert_empty assigns(:projects)
+    assert_equal 25, assigns(:pagy).count
   end
 
   test "package rankings keep zero-download projects and break ties by descending id" do
