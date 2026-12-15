@@ -88,9 +88,10 @@ class Author < ApplicationRecord
   end
 
   def contributed_projects
-    scope = Project.visible.in_catalogue
-    scope.where(id: project_contributors.select(:project_id))
-      .or(scope.where(id: project_authors.where(authorship_kind: ProjectAuthor::CONTRIBUTION_KINDS).select(:project_id)))
+    repository_credits = project_contributors.select(:project_id)
+    metadata_credits = project_authors.where(authorship_kind: ProjectAuthor::CONTRIBUTION_KINDS).select(:project_id)
+    Project.visible.in_catalogue
+      .where("projects.id IN (? UNION ?)", repository_credits, metadata_credits)
       .order(Arel.sql(
         "projects.science_score DESC NULLS LAST, " \
           "LOWER(COALESCE(projects.name, projects.url)), projects.id"

@@ -215,6 +215,32 @@ class AuthorsControllerTest < ActionDispatch::IntegrationTest
       count: 1
   end
 
+  test "contribution pages count overlapping credits once and exclude non-public projects" do
+    author = create_author("email:contributor@example.edu", "Contributor")
+    projects = 20.times.map do |index|
+      project = create_project("credit-#{index}", "Project #{index}", science_score: 90 - index)
+      create_project_contributor(author, project, "account")
+      project
+    end
+    create_project_author(author, projects.first, "contributor")
+    maintained = create_project("maintained", "Maintained", science_score: 50)
+    create_project_author(author, maintained, "maintainer")
+    owner = Owner.create!(host: @host, login: "hidden-contributor")
+    create_project_contributor(author, create_project("hidden", "Hidden", owner: owner), "hidden")
+    owner.update_column(:hidden, true)
+    create_project_author(author, create_project("unlisted", "Unlisted", science_score: 0), "maintainer")
+    refresh_public_evidence_counts
+
+    get author_url(author), params: { contribution_page: 2 }
+
+    assert_response :success
+    assert_select "[data-role='repository-contributions']" do
+      assert_select "h2 small", text: "21"
+      assert_select "[data-project-id]", count: 1
+      assert_select "[data-project-id='#{maintained.id}']"
+    end
+  end
+
   test "index and show keep paper authorship and editorial roles separate" do
     author = create_author("orcid:0000-0002-1825-0097", "Ada Lovelace")
     project = create_project("papers", "Paper Project")
