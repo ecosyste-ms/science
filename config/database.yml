@@ -9,6 +9,7 @@ default: &default
   pool:     <%= ENV.fetch("RAILS_MAX_THREADS") { 20 } %>
   variables:
     statement_timeout: <%= ENV.fetch("DB_STATEMENT_TIMEOUT") { 0 } %>
+    jit: "off"
 
 development:
   <<: *default

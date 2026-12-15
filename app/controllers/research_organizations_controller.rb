@@ -1,5 +1,5 @@
 class ResearchOrganizationsController < ApplicationController
-  before_action :load_report, only: %i[show owners projects packages]
+  before_action :load_report, only: %i[show owners projects packages dependencies]
   rescue_from ArgumentError, with: :invalid_parameters
 
   def index
@@ -29,6 +29,13 @@ class ResearchOrganizationsController < ApplicationController
   def packages
     @section = "packages"
     @pagy, @packages = pagy(@report.packages, limit: ResearchOrganizationIndex.page_limit(params), limit_extra: false)
+    render :show
+  end
+
+  def dependencies
+    @section = "dependencies"
+    @coverage = @report.dependency_coverage
+    @pagy, @dependencies = pagy(@report.dependencies, limit: ResearchOrganizationIndex.page_limit(params), limit_extra: false)
     render :show
   end
 

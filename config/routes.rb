@@ -109,6 +109,7 @@ Rails.application.routes.draw do
       get :owners
       get :projects
       get :packages
+      get :dependencies
     end
   end
   get '/institutional-owners', to: redirect('/research-organizations'), as: :institutional_owners
