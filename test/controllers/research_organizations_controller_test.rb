@@ -52,9 +52,15 @@ class ResearchOrganizationsControllerTest < ActionDispatch::IntegrationTest
     @child_project.project_dependencies.create!(direct: true, package: @package, ecosystem: "pypi", package_name: @package.name)
     stale = Project.create!(url: "https://github.com/jhu/stale", owner_record: @account, science_score: 75)
     stale.project_dependencies.create!(direct: true, package: library, ecosystem: "pypi", package_name: "numpy")
+    hidden_owner = Owner.create!(host: @host, login: "hidden", kind: "organization")
+    hidden_project = Project.create!(url: "https://github.com/hidden/tool", owner_record: hidden_owner, science_score: 90)
+    hidden_owner.update_column(:hidden, true)
+    concealed = @registry.packages.create!(name: "hidden-tool", purl: "pkg:pypi/hidden-tool", published_by_project: hidden_project)
+    @project.project_dependencies.create!(direct: true, package: concealed, ecosystem: "pypi", package_name: "hidden-tool")
 
     get dependencies_research_organization_path(ROOT)
     assert_response :success
+    refute_includes response.body, concealed.purl
     assert_includes response.body, "1 of 2 projects"
     assert_includes response.body, "1 direct dependency without a matching package"
     assert_select "tbody tr", count: 1

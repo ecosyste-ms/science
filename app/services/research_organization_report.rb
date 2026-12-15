@@ -29,7 +29,7 @@ class ResearchOrganizationReport
   end
 
   def projects
-    Project.visible.in_catalogue.where(owner_id: accounts.reselect(:id).reorder(nil))
+    Project.visible.in_catalogue.where(owner_id: links.where(match_status: "matched").select(:owner_id))
       .includes(:host, :owner_record, :registry_record, project_fields: :field).order(science_score: :desc, id: :asc)
   end
 
@@ -38,16 +38,17 @@ class ResearchOrganizationReport
       .includes(:package_registry, :published_by_project).order(Arel.sql("LOWER(packages.name)"), :id)
   end
 
-  def indexed_projects
-    projects.except(:includes, :order).where.not(dependencies_indexed_at: nil).where(dependencies_index_error: nil)
+  def indexed_project_ids
+    @indexed_project_ids ||= projects.except(:includes, :order)
+      .where.not(dependencies_indexed_at: nil).where(dependencies_index_error: nil).pluck(:id)
   end
 
   def direct_dependencies
-    ProjectDependency.where(project_id: indexed_projects.select(:id), direct: true)
+    ProjectDependency.where(project_id: indexed_project_ids, direct: true)
   end
 
   def dependency_coverage
-    { indexed: indexed_projects.count, unresolved: direct_dependencies.unresolved.count }
+    { indexed: indexed_project_ids.size, unresolved: direct_dependencies.unresolved.count }
   end
 
   def dependencies
