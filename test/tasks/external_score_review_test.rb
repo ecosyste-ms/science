@@ -64,7 +64,8 @@ class ExternalScoreReviewTest < ActiveSupport::TestCase
 
   test "merges repeated DOI evidence without treating software identity as a publication" do
     project = Project.create!(url: "https://github.com/lab/tool", readme: "Paper https://doi.org/10.1234/Method",
-      packages: [{ "ecosystem" => "cran", "name" => "tool" }])
+      packages: [{ "ecosystem" => "cran", "name" => "tool" }],
+      brief: { "tools" => { "notebook" => [{ "name" => "Jupyter" }] } })
     project.update_science_score
     link(project, "biotools", "tool", metadata: { publication: [{ doi: "doi:10.1234/METHOD" }] })
     link(project, "doi", "10.1234/software", metadata: { datacite: { attributes: { relatedIdentifiers: [
@@ -74,6 +75,7 @@ class ExternalScoreReviewTest < ActiveSupport::TestCase
     example = result["linked_projects"].sole
     assert_includes example["present_signals"], "has_scientific_registry"
     assert_equal "has_publication_identifier", example.dig("suppressed_signals", "has_doi_in_readme")
+    assert_equal %w[has_research_tooling], example["zero_bonus_signals"]
     method, software = example.fetch("doi_evidence")
     assert_equal "10.1234/method", method["doi"]
     assert method["in_score_identifiers"]
