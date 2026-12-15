@@ -20,6 +20,8 @@ class OpenAlexSoftwareImporter < ExternalSoftwareImporter
   def sync(ids)
     ids = OpenAlexSoftwareClient.validate_ids!(ids)
     raise ArgumentError, "hydrate at most 25 works" if ids.size > HYDRATION_BATCH_SIZE
+    doi_client = SoftwareDoiClient.new
+    doi_records = {}
     failures = []
     ids.each do |id|
       record = ExternalSoftwareRecord.find_by(source: SOURCE, identifier: id)
@@ -29,7 +31,8 @@ class OpenAlexSoftwareImporter < ExternalSoftwareImporter
         work = record.status == "pending" ? record.metadata.fetch("openalex") : OpenAlexSoftwareClient.new.record(id)
         entity = { "openalex" => work }
         if work["type"] == "software" && work["doi"].present?
-          entity["software_doi"] = SoftwareDoiClient.new.record(SoftwareDoiClient.identifier(work["doi"]))
+          doi = SoftwareDoiClient.identifier(work["doi"])
+          entity["software_doi"] = doi_records[doi] ||= doi_client.record(doi)
         end
         persist(id, entity, repository_matches([entity]), started_at,
           collection_url: "#{OpenAlexApiClient::BASE_URL}/works/#{id}")
