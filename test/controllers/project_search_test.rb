@@ -22,6 +22,35 @@ class ProjectSearchTest < ActionDispatch::IntegrationTest
     assert_equal [url_match.id], search("ANOTHER-LAB/Example")
   end
 
+  test "unfiltered search paginates without a separate count or existence query" do
+    projects = 21.times.map { |i| project(name: "Tool #{i}", score: i) }
+    assert_no_queries_match(/SELECT (?:COUNT\(\*\)|1 AS one) FROM "projects"/i) do
+      assert_equal [projects.first.id], search(nil, page: 2)
+    end
+    assert_equal 21, assigns(:pagy).count
+    assert_empty search(nil, page: 3)
+    assert_equal 21, assigns(:pagy).count
+  end
+
+  test "search retains admitted and registry projects and counts overlapping matches once" do
+    scored = project(name: "Orbit solver")
+    approved = project(name: "Orbit viewer", science_score: 0)
+    [scored, approved].each do |item|
+      Catalogue::Admission.record!(project: item, decision: "accepted", reason: "Research tool", reviewer: "reviewer")
+    end
+    record = ExternalSoftwareRecord.create!(source: "wikidata", identifier: "Q90001",
+      status: "ok", retrieved_at: Time.current, next_refresh_at: 1.day.from_now)
+    registered = project(name: "Orbit dataset", registry_record: record, science_score: 0)
+    link = registered.project_external_software_records.create!(external_software_record: record,
+      relationship: "software", match_status: "matched")
+
+    assert_equal [scored.id, approved.id, registered.id], search("orbit")
+    assert_equal 3, assigns(:pagy).count
+    link.update!(match_status: "ambiguous")
+    assert_equal [scored.id, approved.id], search("orbit")
+    assert_equal [scored.id, approved.id], search("or")
+  end
+
   test "includes low positive scores in web search but retains the API scientific threshold" do
     low = project(name: "Specific Package", science_score: 1,
       packages: [{ "name" => "DistinctivePackage", "purl" => "pkg:pypi/distinctivepackage" }])
@@ -72,6 +101,7 @@ class ProjectSearchTest < ActionDispatch::IntegrationTest
     project(name: "Filtered Toolkit", keywords: ["bioinformatics"], repository: { "language" => "Python" })
     project(name: "Filtered Toolkit", keywords: ["visualization"], repository: { "language" => "R" })
     assert_equal [matching.id], search("Filtered Toolkit", keywords: "bioinformatics", language: "R")
+    assert_select "title", /Filtered Toolkit – bioinformatics – R/
   end
 
   test "multiple matching fields do not duplicate projects and tied pages have stable ordering" do
