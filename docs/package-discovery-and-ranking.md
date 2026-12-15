@@ -41,7 +41,9 @@ Versions and subpaths are removed, duplicates are combined, and qualifiers are r
 
 This task imports package metadata only. Hub files, paper identities and reviewed repository links have separate collection and import steps. The task does not run on a schedule.
 
-Packages can sync versions without a linked publishing project. For an existing package, call `package.sync_versions` to enqueue the normal paginated import from its upstream `versions_url`. This applies to all registries. Packages with a publisher still require that project to be visible and scientific for version imports. Version sync retains its existing retry and refresh intervals.
+Call `package.sync_versions` to enqueue a paginated import from the package's `versions_url`. Packages without a publishing project can sync across all registries. If a package has a publisher, the project must be visible and qualify as scientific or as a model project.
+
+After three HTTP 404 responses on the same page, automatic retries stop. The imported versions remain available and `version_sync_state` retains the page, error and `not_found_count`. Once the URL works again, call `package.sync_versions(retry_missing: true)` to resume. If the URL changes, a normal sync starts at page one.
 
 Hugging Face revisions use the existing `PackageVersion` records: the version number is the commit SHA and the version PURL identifies that revision. A download URL or repository release is not required. The package API advertises `versions_url` for packages without a publisher, and the versions endpoint returns an empty list until versions have been imported. Versions of packages with hidden publishers remain excluded.
 

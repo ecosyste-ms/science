@@ -3,13 +3,15 @@ class PackageVersionSync
   REFRESH_AFTER = 1.day
   LEASE = 5.minutes
   OVERLAP = 5.minutes
+  NOT_FOUND_LIMIT = 3
 
   class RequestError < StandardError
-    attr_reader :retry_at
+    attr_reader :retry_at, :status
 
-    def initialize(message, retry_at: nil)
+    def initialize(message, retry_at: nil, status: nil)
       super(message)
       @retry_at = retry_at
+      @status = status
     end
   end
 
@@ -26,13 +28,23 @@ class PackageVersionSync
   end
 
   def due?
-    return false unless Package.version_importable.exists?(package.id)
+    current = Package.version_importable.where(id: package.id).pick(:version_sync_state)
+    return false unless current
 
-    current = package.version_sync_state
     return true unless current.slice(*source_identity.keys) == source_identity
+    return false if current.fetch("not_found_count", 0) >= NOT_FOUND_LIMIT
     return false if current["started_at"] && Time.iso8601(current["started_at"]) > LEASE.ago
 
     current["retry_at"].blank? || Time.iso8601(current["retry_at"]) <= Time.current
+  end
+
+  def retry_missing!
+    package.with_lock do
+      current = package.version_sync_state
+      if current.fetch("not_found_count", 0) >= NOT_FOUND_LIMIT
+        package.update_columns(version_sync_state: current.except("not_found_count"))
+      end
+    end
   end
 
   def claim!
@@ -78,7 +90,7 @@ class PackageVersionSync
         @state["conflict_examples"] ||= []
         @state["conflict_examples"] << error.message if state["conflict_examples"].length < 10
       end
-      @state = state.except("token", "started_at", "error", "retry_at").merge(
+      @state = state.except("token", "started_at", "error", "retry_at", "not_found_count").merge(
         "page" => following_page || 1, "checked_at" => Time.current.iso8601
       )
       unless following_page
@@ -112,7 +124,7 @@ class PackageVersionSync
       updated_after: state["updated_after"]
     }.compact)
     unless response.success?
-      raise RequestError.new("versions request returned HTTP #{response.status}",
+      raise RequestError.new("versions request returned HTTP #{response.status}", status: response.status,
         retry_at: retry_after(response.headers["retry-after"]))
     end
     response
@@ -166,12 +178,16 @@ class PackageVersionSync
     package.with_lock do
       return unless current_claim?
 
-      @state = state.except("token", "started_at").merge(
-        "error" => "#{error.class}: #{error.message}".truncate(1_000), "retry_at" => retry_at.iso8601
-      )
+      @state = state.except("token", "started_at", "retry_at")
+      @state["error"] = "#{error.class}: #{error.message}".truncate(1_000)
+      if error.is_a?(RequestError) && error.status == 404
+        @state["not_found_count"] = state.fetch("not_found_count", 0) + 1
+        retry_at = nil if state["not_found_count"] >= NOT_FOUND_LIMIT
+      end
+      @state["retry_at"] = retry_at.iso8601 if retry_at
       store_state!
     end
     Rails.logger.warn("Version sync failed for package #{package.id}: #{state['error']}")
-    SyncPackageVersionsWorker.perform_at(retry_at, package.id)
+    SyncPackageVersionsWorker.perform_at(retry_at, package.id) if retry_at
   end
 end

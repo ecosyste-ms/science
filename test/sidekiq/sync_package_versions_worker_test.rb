@@ -172,6 +172,83 @@ class SyncPackageVersionsWorkerTest < ActiveSupport::TestCase
     assert_equal timestamps, imported.reload.attributes.slice("updated_at", "fetched_at")
   end
 
+  test "persistent 404s stop scheduling work and stale jobs cannot reopen a stopped sync" do
+    respond_with([], status: 404)
+    perform
+    2.times do
+      assert_in_delta 1.hour.from_now.to_f, SyncPackageVersionsWorker.jobs.sole["at"], 3
+      travel 1.hour + 5.seconds
+      SyncPackageVersionsWorker.perform_one
+    end
+
+    state = Package.find(@package.id).version_sync_state
+    assert_equal 3, state["not_found_count"]
+    assert_includes state["error"], "HTTP 404"
+    assert_nil state["retry_at"]
+    assert_empty SyncPackageVersionsWorker.jobs
+    assert_requested :get, /packages.ecosyste.ms/, times: 3
+
+    reset_executed_requests!
+    travel 1.week
+    10.times do
+      @package.sync_versions
+      perform
+    end
+    assert_not_requested :get, /packages.ecosyste.ms/
+    assert_empty SyncPackageVersionsWorker.jobs
+
+    @package.update!(metadata: { "versions_url" => "https://packages.ecosyste.ms/api/v1/registries/pypi.org/packages/renamed/versions" })
+    respond_with([version])
+    @package.sync_versions
+    SyncPackageVersionsWorker.perform_one
+    assert_equal "1.0", @package.package_versions.sole.number
+    assert_nil @package.reload.version_sync_state["not_found_count"]
+    assert_nil @package.version_sync_state["error"]
+  end
+
+  test "a stopped second page retains versions and suppresses search bounds until explicit recovery" do
+    respond_with([version], headers: { "Link" => '<https://packages.ecosyste.ms/versions?page=2>; rel="next"' })
+    perform
+    respond_with([], page: 2, status: 404)
+    3.times do
+      SyncPackageVersionsWorker.perform_one
+      travel 1.hour + 5.seconds
+    end
+
+    assert_empty SyncPackageVersionsWorker.jobs
+    assert_equal 2, @package.reload.version_sync_state["page"]
+    assert_equal "1.0", @package.package_versions.sole.number
+    get_year = -> { ProjectSearchSeeds.new(@project.reload).as_json.fetch(:packages).sole.fetch(:search_year) }
+    assert_nil get_year.call[:suggested_start_year]
+    assert_equal false, get_year.call[:evidence].sole[:supports_bound]
+
+    respond_with([version.merge("id" => 102, "number" => "2.0")], page: 2)
+    @package.sync_versions(retry_missing: true)
+    SyncPackageVersionsWorker.perform_one
+    assert_equal 2, @package.package_versions.count
+    assert_equal 2025, get_year.call[:suggested_start_year]
+    assert_nil @package.reload.version_sync_state["not_found_count"]
+    assert_empty SyncPackageVersionsWorker.jobs
+  end
+
+  test "transient failures respect Retry-After without consuming the missing page limit" do
+    respond_with([], status: 404)
+    perform
+    respond_with([], status: 503, headers: { "Retry-After" => "7200" })
+    travel 1.hour + 5.seconds
+    3.times do
+      SyncPackageVersionsWorker.perform_one
+      assert_in_delta 2.hours.from_now.to_f, SyncPackageVersionsWorker.jobs.sole["at"], 3
+      assert_equal 1, @package.reload.version_sync_state["not_found_count"]
+      travel 2.hours + 5.seconds
+    end
+
+    respond_with([version])
+    SyncPackageVersionsWorker.perform_one
+    assert_nil @package.reload.version_sync_state["not_found_count"]
+    assert_empty SyncPackageVersionsWorker.jobs
+  end
+
   test "a throttled second page retains its cursor and retries after the supplied delay" do
     respond_with([version], headers: { "Link" => '<https://packages.ecosyste.ms/versions?page=2>; rel="next"' })
     perform
