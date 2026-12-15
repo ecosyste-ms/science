@@ -90,9 +90,7 @@ class ScienceScoreCalculator
 
   def check_publication_identifier
     identifiers = [project.readme, project.citation_file].filter_map(&:presence).flat_map do |content|
-      extractor = FilePaperCandidates.new("content" => content)
-      rows = extractor.extract.map { |row| [row["identifier_kind"], row["identifier"]] }
-      rows + extractor.identifiers(content)
+      FilePaperCandidates.new("content" => content).scoring_identifiers
     end.select do |kind, value|
       PUBLICATION_IDENTIFIER_KINDS.include?(kind) &&
         !(kind == "doi" && value.match?(Project::DOI_IMAGE_SUFFIX_PATTERN))
