@@ -67,6 +67,32 @@ class PackagesApiClient
     raise RequestError, "packages.ecosyste.ms request failed: #{error.class}"
   end
 
+  def bulk_lookup(purls)
+    response = connection.post("packages/bulk_lookup", { purls: purls }.to_json, "Content-Type" => "application/json")
+    package_rows(response)
+  rescue Faraday::Error => error
+    raise RequestError, "packages.ecosyste.ms request failed: #{error.class}"
+  end
+
+  def dependent_packages(registry:, name:, kind:, sort:)
+    path = "registries/#{ERB::Util.url_encode(registry)}/packages/#{ERB::Util.url_encode(name)}/dependent_packages"
+    response = connection.get(path, kind: kind, sort: sort, per_page: 50, clickhouse: true)
+    package_rows(response)
+  rescue Faraday::Error => error
+    raise RequestError, "packages.ecosyste.ms request failed: #{error.class}"
+  end
+
+  def package_rows(response)
+    raise RequestError, "packages.ecosyste.ms request failed with HTTP #{response.status}" unless response.success?
+
+    rows = JSON.parse(response.body)
+    raise RequestError, "Expected a list of packages" unless rows.is_a?(Array) && rows.all?(Hash)
+
+    rows
+  rescue JSON::ParserError
+    raise RequestError, "packages.ecosyste.ms returned invalid JSON"
+  end
+
   def build_connection(retry_requests: true)
     Faraday.new(url: BASE_URL) do |faraday|
       faraday.options.open_timeout = 5

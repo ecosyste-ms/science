@@ -1,4 +1,16 @@
 namespace :packages do
+  desc "Report candidate repositories from dependent packages (REGISTRY=pypi.org LIMIT=5)"
+  task dependent_candidates: :environment do
+    discovery = DependentPackageDiscovery.new(ENV.fetch("REGISTRY"))
+    puts JSON.pretty_generate(discovery.report(limit: ENV.fetch("LIMIT", 5)))
+  end
+
+  desc "Refresh dependent counts for the seed pool, or a registry batch with AFTER_ID (REGISTRY=pypi.org)"
+  task refresh_dependent_counts: :environment do
+    discovery = DependentPackageDiscovery.new(ENV.fetch("REGISTRY"))
+    puts JSON.pretty_generate(discovery.refresh_counts(after_id: ENV["AFTER_ID"]))
+  end
+
   desc "Collect current CRAN citations for stored package versions (FILE=JSON array OUTPUT=report.json; maximum 25)"
   task collect_cran: :environment do
     input_path = ENV.fetch("FILE")
