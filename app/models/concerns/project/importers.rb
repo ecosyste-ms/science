@@ -524,13 +524,8 @@ module Project::Importers
       puts "Import complete. Total imported: #{total_imported}"
     end
 
-    def import_from_github_owner(owner, max_pages = 10)
-      puts "Starting GitHub owner import for '#{owner}'..."
-      page = 1
-      total_created = 0
-      total_existing = 0
-
-      loop do
+    def each_github_owner_repository(owner, max_pages = 10)
+      1.upto(max_pages) do |page|
         puts "Fetching page #{page}..."
         url = "https://repos.ecosyste.ms/api/v1/hosts/GitHub/owners/#{owner}/repositories?page=#{page}"
 
@@ -542,39 +537,36 @@ module Project::Importers
         end
 
         response = conn.get
-        break unless response.success?
+        return response unless response.success?
 
         repositories = JSON.parse(response.body)
         break if repositories.empty?
 
         repositories.each do |repo|
-          next if repo['html_url'].blank?
-
-          # Normalize the URL (lowercase and remove trailing slash)
-          repo_url = repo['html_url'].downcase.chomp('/')
-
-          existing_project = Project.find_by(url: repo_url)
-          if existing_project.present?
-            total_existing += 1
-          else
-            project = Project.create(url: repo_url)
-            if project.persisted?
-              project.sync_async
-              total_created += 1
-              puts "  Created: #{repo_url}"
-            else
-              puts "  Failed to create: #{repo_url} - #{project.errors.full_messages.join(', ')}"
-            end
-          end
+          yield repo["html_url"] if repo["html_url"].present?
         end
+      end
+      nil
+    end
 
-        puts "Page #{page} processed - Created: #{total_created}, Existing: #{total_existing}"
-        page += 1
-
-        # Stop after max_pages
-        if page > max_pages
-          puts "Reached maximum page limit (#{max_pages})"
-          break
+    def import_from_github_owner(owner, max_pages = 10)
+      puts "Starting GitHub owner import for '#{owner}'..."
+      total_created = 0
+      total_existing = 0
+      each_github_owner_repository(owner, max_pages) do |url|
+        repo_url = url.downcase.chomp("/")
+        existing_project = Project.find_by(url: repo_url)
+        if existing_project.present?
+          total_existing += 1
+        else
+          project = Project.create(url: repo_url)
+          if project.persisted?
+            project.sync_async
+            total_created += 1
+            puts "  Created: #{repo_url}"
+          else
+            puts "  Failed to create: #{repo_url} - #{project.errors.full_messages.join(', ')}"
+          end
         end
       end
 
@@ -583,7 +575,6 @@ module Project::Importers
       puts "Total existing projects found: #{total_existing}"
       puts "Grand total: #{total_created + total_existing}"
 
-      # Return stats for aggregation
       { created: total_created, existing: total_existing }
     end
 

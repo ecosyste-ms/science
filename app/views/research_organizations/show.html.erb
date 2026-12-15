@@ -19,6 +19,7 @@
       <%= link_to section == "owners" ? "Accounts" : section.capitalize, url_for(action: section, include_descendants: @report.include_descendants), class: "nav-link #{'active' if @section == section}" %>
     <% end %>
   </nav>
+  <p><%= link_to "Submit a missing repository or GitHub organization", new_submission_path %></p>
   <% if @section == "owners" %>
     <% @accounts.each do |account| %>
       <div class="card mb-3"><div class="card-body">

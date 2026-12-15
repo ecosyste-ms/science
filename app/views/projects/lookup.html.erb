@@ -27,6 +27,7 @@
         </div>
       </div>
 
+      <p><%= link_to "Submit a missing repository or GitHub organization", new_submission_path %></p>
       <% if @query.present? && @results %>
         <% if @results.any? %>
           <div class="card">

@@ -1,0 +1,21 @@
+<div class="container-sm">
+  <% if @submission.project %>
+    <% @meta_title = @submission.project.previously_new_record? ? "Repository submitted" : "Existing project" %>
+    <h1><%= @meta_title %></h1>
+    <p><%= link_to @submission.project.url, project_path(@submission.project) %></p>
+    <% unless @submission.project.last_synced_at %>
+      <p>Indexing is pending. Check the project page for updates.</p>
+    <% end %>
+  <% else %>
+    <% @meta_title = "GitHub account submitted" %>
+    <h1><%= @meta_title %></h1>
+    <p>We’ll check whether <strong><%= @submission.login %></strong> is a public GitHub organization.
+      If it is, we’ll queue its missing repositories for indexing.</p>
+    <% if @submission.owner %>
+      <p><%= link_to "View organization", host_owner_path(@submission.owner.host, @submission.owner.login) %></p>
+    <% else %>
+      <p><%= link_to "Search for projects by this account", search_projects_path(q: "github.com/#{@submission.login}/") %></p>
+    <% end %>
+  <% end %>
+  <%= link_to "Submit another URL", new_submission_path %>
+</div>

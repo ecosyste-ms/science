@@ -353,13 +353,15 @@ class Project < ApplicationRecord
     url = RepositoryUrlNormalizer.normalize(value)
     raise ArgumentError, "Invalid repository URL: #{value.inspect}" unless url
 
-    variants = [url, "#{url}/", "#{url}.git", "#{url}.git/"]
-    projects = where(url: variants).or(
-      where(id: ProjectRepositoryAlias.where(url: variants).select(:project_id))
-    ).limit(2).to_a
+    projects = matching_repository_url(url).limit(2).to_a
     raise ArgumentError, "Expected one existing project for #{url}, found #{projects.size}" unless projects.one?
 
     projects.first
+  end
+
+  def self.matching_repository_url(url)
+    variants = [url, "#{url}/", "#{url}.git", "#{url}.git/"]
+    where(url: variants).or(where(id: ProjectRepositoryAlias.where(url: variants).select(:project_id)))
   end
 
   def self.owner_details_from_url(url)
