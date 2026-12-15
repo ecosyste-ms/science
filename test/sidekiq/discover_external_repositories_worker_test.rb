@@ -35,6 +35,44 @@ class DiscoverExternalRepositoriesWorkerTest < ActiveSupport::TestCase
     ExternalProjectSync.enqueue_pending(limit: limit)
   end
 
+  test "discovery report distinguishes current candidates from projects created on earlier scans" do
+    record = import_biotools(urls: ["https://github.com/research/solver", "https://unsupported.example/lab/tool"])
+    discover
+    project = Project.find_by!(url: "https://github.com/research/solver")
+    project.update!(last_synced_at: Time.current, science_score: 80)
+    record.reload.update!(next_discovery_at: 1.minute.ago)
+    discover
+
+    task = Rake::Task["external_software:discovery_report"]
+    task.reenable
+    report = JSON.parse(capture_io { task.invoke }.first).fetch("biotools")
+    assert_equal 1, report["discovered_records"]
+    assert_equal({ "existing" => 1, "unsupported" => 1 }, report["latest_candidates"])
+    assert_equal({ "total" => 1, "synced" => 1, "currently_scientific" => 1 }, report["created_projects"])
+  end
+
+  test "discovery report filters sources and counts distinct project IDs across records" do
+    project = Project.create!(url: "https://github.com/lab/shared", science_score: 0)
+    result = { "repositories" => [{ "status" => "existing", "project_ids" => [project.id] }],
+      "created_project_ids" => [project.id] }
+    %w[Q123 Q456].each do |identifier|
+      ExternalSoftwareRecord.create!(source: "wikidata", identifier: identifier, discovered_at: Time.current,
+        next_refresh_at: Time.current, discovery_result: result)
+    end
+    ExternalSoftwareRecord.create!(source: "ascl", identifier: "1201.001", discovered_at: Time.current,
+      next_refresh_at: Time.current, discovery_result: { "repositories" => [], "created_project_ids" => [] })
+    task = Rake::Task["external_software:discovery_report"]
+    previous = ENV["SOURCE"]
+    ENV["SOURCE"] = "WikiData"
+    task.reenable
+    report = JSON.parse(capture_io { task.invoke }.first)
+    assert_equal ["wikidata"], report.keys
+    assert_equal 2, report.dig("wikidata", "latest_candidates", "existing")
+    assert_equal({ "total" => 1, "synced" => 0, "currently_scientific" => 0 }, report.dig("wikidata", "created_projects"))
+  ensure
+    ENV["SOURCE"] = previous
+  end
+
   test "scheduled task discovers unlabelled repositories and retains provenance without awarding scores" do
     payload = JSON.parse(Rails.root.join("test/fixtures/files/wikidata.json").read)
     entity = payload.fetch("entities").fetch("Q5971368")

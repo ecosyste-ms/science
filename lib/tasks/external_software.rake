@@ -1,4 +1,9 @@
 namespace :external_software do
+  desc "Report latest repository outcomes and distinct projects created by source (optional SOURCE)"
+  task discovery_report: :environment do
+    puts JSON.pretty_generate(ExternalDiscoveryReport.new(source: ENV["SOURCE"]).call)
+  end
+
   desc "Catalogue stored Wikidata and swMATH software projects"
   task catalogue_projects: :environment do
     importers = { "wikidata" => WikidataImporter.new, "swmath" => SwmathImporter.new }
