@@ -124,12 +124,14 @@ class ImportOpenAlexSoftwareWorkerTest < ActiveSupport::TestCase
   test "hydration and existing discovery match aliases and collapse works onto one new repository" do
     id = "10.5281/zenodo.15878535"
     doi_record(id)
-    page([work("W100", doi: id), work("W101", doi: id)])
+    page([work("W100", doi: id), work("W101", doi: id.upcase)])
     start
     ImportOpenAlexSoftwareWorker.perform_one
     assert_equal 2, task("open_alex:software:refresh")["queued"]
     SyncOpenAlexSoftwareWorker.perform_one
     assert_equal ["ok"], ExternalSoftwareRecord.distinct.pluck(:status)
+    assert_requested :get, SoftwareDoiClient.collection_url(id), times: 1
+    assert_requested :get, "https://zenodo.org/api/records/15878535", times: 1
     assert_difference "Project.count", 1 do
       DiscoverExternalRepositoriesWorker.new.perform(2)
     end
@@ -141,6 +143,42 @@ class ImportOpenAlexSoftwareWorkerTest < ActiveSupport::TestCase
     assert_equal 1, ExternalProjectSync.pending.count
     assert project.project_external_software_records.all? { |link| link.evidence.all? { |item| item["openalex_work_id"].present? } }
     assert_equal ["OpenAlex"], project.project_external_software_records.registry_references.pluck(:source).uniq
+  end
+
+  test "a concept and its version share one Zenodo response but retain separate DOI evidence" do
+    concept = "10.5281/zenodo.596036"
+    version = "10.5281/zenodo.19636730"
+    doi_record(concept)
+    datacite_record(version)
+    page([work("W100", doi: concept), work("W101", doi: version)])
+    start
+    ImportOpenAlexSoftwareWorker.perform_one
+
+    SyncOpenAlexSoftwareWorker.new.perform(%w[W100 W101])
+
+    assert_requested :get, "https://zenodo.org/api/records/596036", times: 1
+    assert_requested :get, "https://zenodo.org/api/records/19636730", times: 1
+    records = ExternalSoftwareRecord.order(:identifier).pluck(:metadata)
+    assert_equal [concept, version], records.map { |row| row.dig("software_doi", "datacite", "id") }
+    assert_equal [version, version], records.map { |row| row.dig("software_doi", "zenodo", "doi") }
+  end
+
+  test "a redirect to a previously fetched version still requires a matching concept" do
+    concept = "10.5281/zenodo.596036"
+    version = "10.5281/zenodo.15878535"
+    doi_record(version)
+    datacite_record(concept)
+    stub_request(:get, "https://zenodo.org/api/records/596036")
+      .to_return(status: 302, headers: { "Location" => "https://zenodo.org/api/records/15878535" })
+    page([work("W100", doi: version), work("W101", doi: concept)])
+    start
+    ImportOpenAlexSoftwareWorker.perform_one
+
+    assert_raises(SoftwareDoiClient::Error) { SyncOpenAlexSoftwareWorker.new.perform(%w[W100 W101]) }
+
+    assert_equal %w[ok error], ExternalSoftwareRecord.order(:identifier).pluck(:status)
+    assert_nil ExternalSoftwareRecord.find_by!(identifier: "W101").metadata["software_doi"]
+    assert_requested :get, "https://zenodo.org/api/records/15878535", times: 1
   end
 
   test "direct repository URLs resolve existing aliases without creating duplicates or guessing names" do

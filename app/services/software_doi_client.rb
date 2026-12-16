@@ -72,8 +72,14 @@ class SoftwareDoiClient
   end
 
   def zenodo_record(id)
+    @zenodo_records ||= {}
     url = "#{ZENODO_URL}/#{id.split('.').last}"
     3.times do
+      # A concept redirect can reach a version already fetched for another DOI.
+      if (record = @zenodo_records[url])
+        raise Error, "Invalid or mismatched Zenodo record" unless valid_zenodo?(record, id, url)
+        return record
+      end
       response = request(url, "zenodo")
       if [301, 302].include?(response.status)
         uri = URI.join(url, response.headers["location"].to_s)
@@ -88,6 +94,7 @@ class SoftwareDoiClient
       raise Error, "Zenodo HTTP #{response.status}" unless response.status == 200
       record = parse(response)
       raise Error, "Invalid or mismatched Zenodo record" unless valid_zenodo?(record, id, url)
+      @zenodo_records[url] = record
       return record
     end
     raise Error, "Too many Zenodo redirects"
