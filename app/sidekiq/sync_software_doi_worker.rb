@@ -10,5 +10,8 @@ class SyncSoftwareDoiWorker
     SoftwareDoiImporter.new.sync(ids)
   rescue SoftwareDoiClient::RateLimited => error
     self.class.perform_at(error.retry_at + rand(1..60).seconds, ids)
+  rescue SoftwareDoiClient::Error
+    # The importer saved the failure on each record; software_dois:refresh queues them again when due
+    Appsignal.increment_counter("external_software_sync_failures", 1, source: "doi")
   end
 end
