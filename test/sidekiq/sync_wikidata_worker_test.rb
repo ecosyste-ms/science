@@ -158,7 +158,7 @@ class SyncWikidataWorkerTest < ActiveSupport::TestCase
     [ { "entities" => {} }, { "error" => { "code" => "badvalue" } } ].each do |payload|
       expire_records
       stub_entities(payload)
-      assert_raises(WikidataClient::Error) { run_worker }
+      run_worker
       assert_equal metadata, before.reload.metadata
       assert_equal retrieved_at, before.retrieved_at
       assert_equal links, @sympy.project_external_software_records.map(&:attributes)
@@ -166,11 +166,13 @@ class SyncWikidataWorkerTest < ActiveSupport::TestCase
     end
     expire_records
     stub_entities({}, status: 502)
-    assert_raises(WikidataClient::Error) { run_worker }
+    run_worker
     assert_equal "Wikidata HTTP 502", before.reload.last_error
+    assert_in_delta 1.hour.from_now, before.next_refresh_at, 1.minute
+    assert_empty SyncWikidataWorker.jobs
     expire_records
     stub_request(:get, WikidataClient::API_URL).with(query: hash_including(action: "wbgetentities")).to_timeout
-    assert_raises(WikidataClient::Error) { run_worker }
+    run_worker
     assert_equal "error", before.reload.status
     assert_equal links, @sympy.project_external_software_records.map(&:attributes)
   end
@@ -224,7 +226,7 @@ class SyncWikidataWorkerTest < ActiveSupport::TestCase
     expire_records
     SyncWikidataWorker.clear
     stub_request(:get, WikidataClient::API_URL).with(query: hash_including(action: "wbgetentities")).to_return(body: "<html>failure</html>")
-    assert_raises(WikidataClient::Error) { run_worker }
+    run_worker
     assert_empty ProjectExternalSoftwareRecord.all
   end
 

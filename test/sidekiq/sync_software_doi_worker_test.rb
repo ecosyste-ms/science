@@ -119,7 +119,7 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
       @zenodo[id]["conceptdoi"] = concept
       doi_record(id)
 
-      assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+      sync_dois([id])
 
       assert_equal "error", record.reload.status
       assert_equal before, record.attributes.slice(*before.keys)
@@ -135,7 +135,7 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
       .to_return(status: 302, headers: { "Location" => "https://zenodo.org/api/records/19636730" })
     zenodo_record("10.5281/zenodo.19636730")
 
-    assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+    sync_dois([id])
 
     assert_equal "error", ExternalSoftwareRecord.find_by!(source: "doi", identifier: id).status
     assert_empty ProjectExternalSoftwareRecord.all
@@ -167,7 +167,7 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
       @datacite[id]["attributes"]["types"]["resourceTypeGeneral"] = classification
       datacite_record(id)
 
-      assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+      sync_dois([id])
 
       assert_equal "error", ExternalSoftwareRecord.find_by!(source: "doi", identifier: id).status
       assert_empty ProjectExternalSoftwareRecord.all
@@ -246,7 +246,7 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
     [{}, { data: @datacite["10.6084/m9.figshare.9577868"] }, { data: @datacite[id].merge("attributes" => {}) }].each do |body|
       expire_dois
       datacite_record(id, body: body)
-      assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+      sync_dois([id])
       assert_equal before, saved.reload.attributes.slice(*before.keys)
       assert_equal "error", saved.status
       assert_equal 1, project.project_external_software_records.registry_references.size
@@ -254,7 +254,7 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
     expire_dois
     datacite_record(id)
     stub_request(:get, "https://zenodo.org/api/records/15878535").to_return(status: 500, body: "unavailable")
-    assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+    sync_dois([id])
     assert_equal before, saved.reload.attributes.slice(*before.keys)
   end
 
@@ -384,11 +384,12 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
     datacite_record(id, body: {})
     following_request = datacite_record(following)
 
-    error = assert_raises(SoftwareDoiClient::Error) { sync_dois([id, following]) }
+    sync_dois([id, following])
 
-    assert_equal "#{id}: Invalid DataCite DOI record", error.message
     assert_equal "error", saved.reload.status
-    assert_equal error.message, saved.last_error
+    assert_equal "#{id}: Invalid DataCite DOI record", saved.last_error
+    assert_in_delta 1.hour.from_now, saved.next_refresh_at, 1.minute
+    assert_empty SyncSoftwareDoiWorker.jobs
     assert_equal before, saved.attributes.slice(*before.keys)
     assert_equal 1, project.project_external_software_records.registry_references.size
     assert_equal "ok", ExternalSoftwareRecord.find_by!(source: "doi", identifier: following).status
@@ -401,11 +402,11 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
     ["https://example.org/api/records/19636730", "http://zenodo.org/api/records/19636730", "https://zenodo.org/api/records/19636730?key=x"].each do |location|
       expire_dois
       stub_request(:get, "https://zenodo.org/api/records/596036").to_return(status: 302, headers: { "Location" => location })
-      assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+      sync_dois([id])
     end
     expire_dois
     stub_request(:get, "https://zenodo.org/api/records/596036").to_return(body: @zenodo["10.5281/zenodo.15878535"].to_json)
-    assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+    sync_dois([id])
     assert_empty ProjectExternalSoftwareRecord.all
   end
 
@@ -416,7 +417,7 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
     sync_dois([id])
     expire_dois
     datacite_record(id, status: 404, body: { message: "Not found" })
-    assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
+    sync_dois([id])
     assert_equal 1, project.project_external_software_records.registry_references.size
     expire_dois
     datacite_record(id, status: 404, body: { errors: [{ status: "404", title: "The resource you are looking for doesn't exist." }] })
@@ -498,8 +499,8 @@ class SyncSoftwareDoiWorkerTest < ActiveSupport::TestCase
       { url: "https://github.com/example/tool-#{index}", science_score: 42, search_identifiers: { doi: [id] } }
     end)
     datacite_record(id)
-    error = assert_raises(SoftwareDoiClient::Error) { sync_dois([id]) }
-    assert_equal "#{id}: DOI has more than 100 candidate projects", error.message
+    sync_dois([id])
+    assert_equal "#{id}: DOI has more than 100 candidate projects", ExternalSoftwareRecord.sole.last_error
     assert_equal "error", ExternalSoftwareRecord.sole.status
     assert_empty ProjectExternalSoftwareRecord.all
   end

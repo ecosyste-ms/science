@@ -54,7 +54,8 @@ class OpenAlexSoftwareImporter < ExternalSoftwareImporter
         failures << error
       end
     end
-    raise failures.first if failures.any?
+    # The worker only counts DOI client errors, so any other failure in the batch goes first
+    raise failures.find { |error| !error.is_a?(SoftwareDoiClient::Error) } || failures.first if failures.any?
   end
 
   def repository_statements(entity)

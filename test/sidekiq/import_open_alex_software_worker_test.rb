@@ -174,9 +174,10 @@ class ImportOpenAlexSoftwareWorkerTest < ActiveSupport::TestCase
     start
     ImportOpenAlexSoftwareWorker.perform_one
 
-    assert_raises(SoftwareDoiClient::Error) { SyncOpenAlexSoftwareWorker.new.perform(%w[W100 W101]) }
+    SyncOpenAlexSoftwareWorker.new.perform(%w[W100 W101])
 
     assert_equal %w[ok error], ExternalSoftwareRecord.order(:identifier).pluck(:status)
+    assert_equal "Invalid or mismatched Zenodo record", ExternalSoftwareRecord.find_by!(identifier: "W101").last_error
     assert_nil ExternalSoftwareRecord.find_by!(identifier: "W101").metadata["software_doi"]
     assert_requested :get, "https://zenodo.org/api/records/15878535", times: 1
   end
@@ -217,6 +218,18 @@ class ImportOpenAlexSoftwareWorkerTest < ActiveSupport::TestCase
     SyncOpenAlexSoftwareWorker.new.perform(["W100"])
     assert_equal "dataset", record.reload.metadata.dig("openalex", "type")
     assert_empty record.project_external_software_records
+  end
+
+  test "a DOI client error does not hide another failure in the same batch" do
+    id = "10.5281/zenodo.15878535"
+    stub_request(:get, SoftwareDoiClient.collection_url(id)).to_timeout
+    page([work("W100", doi: id), work("W101", doi: "not-a-doi")])
+    start
+    ImportOpenAlexSoftwareWorker.perform_one
+
+    assert_raises(ArgumentError) { SyncOpenAlexSoftwareWorker.new.perform(%w[W100 W101]) }
+
+    assert_equal %w[error error], ExternalSoftwareRecord.order(:identifier).pluck(:status)
   end
 
   test "hydration failures retain the other saved works for a bounded retry" do
