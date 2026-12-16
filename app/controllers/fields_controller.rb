@@ -70,9 +70,10 @@ class FieldsController < ApplicationController
     @fields = Field.open_alex.where(openalex_id: field_openalex_ids).order(:name).to_a
     classifications = visible_classifications.where(field_id: @fields.map(&:id))
     @field_stats = classifications.group(:field_id).distinct.count(:project_id)
+    total_projects = classifications.distinct.count(:project_id)
     @stats = {
       total_fields: @fields.length,
-      total_projects: classifications.distinct.count(:project_id),
+      total_projects: total_projects,
       total_topics: topics.count,
     }
 
@@ -81,12 +82,16 @@ class FieldsController < ApplicationController
       .reorder(Arel.sql(
         "project_fields.project_id, project_fields.confidence_score DESC, project_fields.id"
       ))
-    @pagy, @project_fields = pagy(
+    # One row per project, so the project count is the page count; counting or
+    # probing the ranked relation again repeats the scan of the whole domain.
+    @pagy, project_fields = pagy(
       ProjectField.where(id: ranked_classification_ids)
         .includes(:field, project: { project_fields: :field })
         .order(confidence_score: :desc, id: :asc),
-      limit: 20
+      limit: 20,
+      count: total_projects
     )
+    @project_fields = project_fields.load
   end
 
   def visible_classifications

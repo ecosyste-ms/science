@@ -157,6 +157,17 @@ class FieldsControllerTest < ActionDispatch::IntegrationTest
     assert_match "score 0.810", response.body
   end
 
+  test "domain ranks its classifications in a single query" do
+    ranking_queries = 0
+    counter = ->(*, payload) { ranking_queries += 1 if payload[:sql].include?("DISTINCT ON") }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      get open_alex_domain_url("physical-sciences")
+    end
+
+    assert_response :success
+    assert_equal 1, ranking_queries
+  end
+
   test "domain rejects an unknown OpenAlex domain slug" do
     get open_alex_domain_url("not-a-domain")
     assert_response :not_found
