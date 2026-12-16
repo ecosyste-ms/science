@@ -1,4 +1,5 @@
 ENV["RAILS_ENV"] ||= "test"
+ENV["GIT_CONFIG_GLOBAL"] = File::NULL
 require_relative "../config/environment"
 require "rails/test_help"
 
@@ -9,7 +10,9 @@ require 'sidekiq_unique_jobs/testing'
 Sidekiq.testing!(:fake)
 
 class ActiveSupport::TestCase
-  parallelize(workers: :number_of_processors)
+  # Redis defaults to databases 0..15 and workers start at database 1.
+  processors = Concurrent.available_processor_count || Concurrent.processor_count
+  parallelize(workers: [processors.floor, 15].min)
 
   # Unique-job locks and SWHID state live in Redis, so workers need separate databases.
   parallelize_setup do |worker|
