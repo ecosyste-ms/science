@@ -227,6 +227,13 @@ namespace :projects do
     Project.import_from_ost
   end
 
+  desc "Discover new projects from two scientific repository topics"
+  task :import_topics => :environment do
+    stats = RepositoryTopics.import
+    puts JSON.generate(stats)
+    abort "Topic import incomplete" if stats[:failed_topics].any?
+  end
+
   desc 'import candidate projects from curated awesome lists (optional: LISTS=owner/repo MAX_PAGES=100)'
   task :import_awesome_lists => :environment do
     lists = ENV["LISTS"].present? ? ENV.fetch("LISTS").split(",") : Project::Importers::AWESOME_LISTS

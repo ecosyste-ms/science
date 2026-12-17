@@ -118,6 +118,15 @@ class ExternalRepositoryDiscovery
     Project.where(url: url).exists? || ProjectRepositoryAlias.where(url: url).exists?
   end
 
+  def candidate_url(value)
+    return unless value.is_a?(String) && value.length.between?(1, 2000)
+    uri = RepositoryUrlNormalizer.parse(value)
+    url = RepositoryUrlNormalizer.normalize(value)
+    return unless uri && uri.userinfo.nil? && url && !unsupported_port?(value)
+    return unless supported_repository?(url) && !hidden_namespace?(url)
+    url
+  end
+
   def supported_repository?(url)
     uri = URI.parse(url)
     return false unless uri.port == 443

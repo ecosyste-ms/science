@@ -83,13 +83,8 @@ module Project::Importers
     def import_awesome_list_page(entries, discovery, seen, stats)
       urls = entries.filter_map do |entry|
         next unless entry.is_a?(Hash) && entry["repository"].is_a?(Hash)
-        value = entry["repository"]["html_url"]
-        next unless value.is_a?(String) && value.length.between?(1, 2000)
-        uri = RepositoryUrlNormalizer.parse(value)
-        url = RepositoryUrlNormalizer.normalize(value)
-        next unless uri && uri.userinfo.nil? && url && !discovery.unsupported_port?(value)
-        next unless discovery.supported_repository?(url) && !discovery.hidden_namespace?(url)
-        url if seen.add?(url)
+        url = discovery.candidate_url(entry["repository"]["html_url"])
+        url if url && seen.add?(url)
       end
       return if urls.empty?
 
