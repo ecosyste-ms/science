@@ -919,12 +919,7 @@ module Project::Importers
       normalized_url = RepositoryUrlNormalizer.normalize(value)
       return [] if normalized_url.blank?
 
-      variants = [
-        normalized_url,
-        "#{normalized_url}/",
-        "#{normalized_url}.git",
-        "#{normalized_url}.git/",
-      ]
+      variants = repository_url_variants(normalized_url)
       direct_ids = Project.where(url: variants).pluck(:id)
       alias_ids = ProjectRepositoryAlias
         .where(url: normalized_url)

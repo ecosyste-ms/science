@@ -366,8 +366,12 @@ class Project < ApplicationRecord
     projects.first
   end
 
+  def self.repository_url_variants(url)
+    [url, "#{url}/", "#{url}.git", "#{url}.git/"]
+  end
+
   def self.matching_repository_url(url)
-    variants = [url, "#{url}/", "#{url}.git", "#{url}.git/"]
+    variants = repository_url_variants(url)
     where(url: variants).or(where(id: ProjectRepositoryAlias.where(url: variants).select(:project_id)))
   end
 

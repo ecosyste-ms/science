@@ -45,6 +45,42 @@ class RepositoryTopicsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "checks hidden GitLab namespaces by configured host URL" do
+    host = Host.create!(name: "University Forge", kind: "GitLab", url: "https://git.university.example/")
+    Owner.create!(host: host, login: "Lab/Private", hidden: true)
+    stub_topic(@first, [
+      { html_url: "https://git.university.example/lab/private/tool" },
+      { html_url: "https://git.university.example/lab/public/tool" }
+    ])
+    stub_topic(@second, [])
+
+    assert_difference(["Project.count", "ExternalProjectSync.count"], 1) { capture_io { @task.invoke } }
+    assert Project.exists?(url: "https://git.university.example/lab/public/tool")
+  end
+
+  test "stored repository and alias URL variants exclude candidates" do
+    project = Project.create!(url: "https://github.com/team/tool.git")
+    Project.create!(url: "https://github.com/team/other/")
+    ProjectRepositoryAlias.create!(project: project, url: "https://github.com/team/old.git/")
+    stub_topic(@first, %w[tool other old].map { |name| { html_url: "https://github.com/team/#{name}" } })
+    stub_topic(@second, [])
+
+    assert_no_difference(["Project.count", "ExternalProjectSync.count"]) { capture_io { @task.invoke } }
+  end
+
+  test "a failed sync request rolls back only that project and reports the topic" do
+    stub_topic(@first, %w[broken tool].map { |name| { html_url: "https://github.com/team/#{name}" } })
+    stub_topic(@second, [])
+    ExternalProjectSync.expects(:request).twice.raises(ActiveRecord::StatementInvalid).then.returns(true)
+
+    output, = capture_io { assert_raises(SystemExit) { @task.invoke } }
+    stats = JSON.parse(output)
+    assert_equal [@first], stats.fetch("failed_topics")
+    assert_equal 1, stats.fetch("created")
+    refute Project.exists?(url: "https://github.com/team/broken")
+    assert Project.exists?(url: "https://github.com/team/tool")
+  end
+
   test "reports an unavailable topic after processing the other page" do
     stub_topic(@first, [], status: 503)
     stub_topic(@second, [{ html_url: "https://github.com/team/tool" }])

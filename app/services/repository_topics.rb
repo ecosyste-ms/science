@@ -35,22 +35,39 @@ class RepositoryTopics
       urls = repositories.filter_map do |repo|
         next unless repo.is_a?(Hash) && !repo["fork"] && !repo["archived"]
         discovery.candidate_url(repo["html_url"])
+      rescue ArgumentError, ActiveRecord::ActiveRecordError => error
+        stats[:failed_topics] << topic
+        warn "Topic #{topic} candidate: #{error.message}"
+        nil
       end.uniq
-      urls -= Project.where(url: urls).pluck(:url)
-      urls -= ProjectRepositoryAlias.where(url: urls).pluck(:url)
-      urls.each do |url|
-        next if Project.new(url: url).hidden_owner?
-        Project.transaction do
-          project = Project.create_or_find_by!(url: url)
-          next unless project.previously_new_record?
-          ExternalProjectSync.request(project.id)
-          stats[:created] += 1
-        end
+      new_urls(urls).each do |url|
+        stats[:created] += 1 if create_project(url)
+      rescue ArgumentError, ActiveRecord::ActiveRecordError => error
+        stats[:failed_topics] << topic
+        warn "Topic #{topic} repository #{url}: #{error.message}"
       end
     rescue Faraday::Error, JSON::ParserError, KeyError, ArgumentError, ActiveRecord::ActiveRecordError => error
       stats[:failed_topics] << topic
       warn "Topic #{topic}: #{error.message}"
     end
+    stats[:failed_topics].uniq!
     stats
+  end
+
+  def self.new_urls(urls)
+    variants = urls.flat_map { |url| Project.repository_url_variants(url) }
+    existing = Project.where(url: variants).pluck(:url)
+    existing.concat(ProjectRepositoryAlias.where(url: variants).pluck(:url))
+    urls - existing.map { |url| RepositoryUrlNormalizer.normalize(url) }
+  end
+
+  def self.create_project(url)
+    return if Project.new(url: url).hidden_owner?
+    Project.transaction(requires_new: true) do
+      project = Project.create_or_find_by!(url: url)
+      next unless project.previously_new_record?
+      ExternalProjectSync.request(project.id)
+      true
+    end
   end
 end
