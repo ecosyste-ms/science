@@ -206,6 +206,10 @@
       "schedule": "0 4 * * 1"
     },
     {
+      "command": "bundle exec rake projects:import_topics",
+      "schedule": "34 * * * *"
+    },
+    {
       "command": "bundle exec rake projects:import_awesome_lists",
       "schedule": "0 2 * * 0"
     },

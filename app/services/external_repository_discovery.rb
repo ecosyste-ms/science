@@ -118,6 +118,15 @@ class ExternalRepositoryDiscovery
     Project.where(url: url).exists? || ProjectRepositoryAlias.where(url: url).exists?
   end
 
+  def candidate_url(value)
+    return unless value.is_a?(String) && value.length.between?(1, 2000)
+    uri = RepositoryUrlNormalizer.parse(value)
+    url = RepositoryUrlNormalizer.normalize(value)
+    return unless uri && uri.userinfo.nil? && url && !unsupported_port?(value)
+    return unless supported_repository?(url) && !hidden_namespace?(url)
+    url
+  end
+
   def supported_repository?(url)
     uri = URI.parse(url)
     return false unless uri.port == 443
@@ -139,16 +148,26 @@ class ExternalRepositoryDiscovery
   end
 
   def hidden_namespace?(url)
+    uri = URI.parse(url)
     host, = Project.owner_details_from_url(url)
-    return false unless host
-    segments = URI.parse(url).path.split("/").reject(&:blank?)[0...-1]
+    host_ids = gitlab_host_ids.fetch(uri.host, []) | [host&.id].compact
+    return false if host_ids.empty?
+    segments = uri.path.split("/").reject(&:blank?)[0...-1]
     namespaces = (1..segments.size).map { |length| segments.first(length).join("/") }
-    host.owners.hidden.where("lower(login) IN (?)", namespaces).exists?
+    Owner.hidden.where(host_id: host_ids).where("lower(login) IN (?)", namespaces).exists?
   end
 
   def gitlab_hosts
-    @gitlab_hosts ||= (["gitlab.com"] + Host.where("lower(kind) = 'gitlab'").pluck(:url, :name).flatten)
-      .filter_map { |value| MetadataRepositoryImporter.normalized_host(value) }.select { |host| host.include?(".") }.uniq
+    @gitlab_hosts ||= ["gitlab.com"] | gitlab_host_ids.keys
+  end
+
+  def gitlab_host_ids
+    @gitlab_host_ids ||= Host.where("lower(kind) = 'gitlab'").pluck(:id, :url, :name).each_with_object({}) do |(id, url, name), ids|
+      [url, name].each do |value|
+        hostname = MetadataRepositoryImporter.normalized_host(value)
+        (ids[hostname] ||= []) << id if hostname&.include?(".")
+      end
+    end
   end
 
   def evidence_fingerprint(record)

@@ -83,13 +83,8 @@ module Project::Importers
     def import_awesome_list_page(entries, discovery, seen, stats)
       urls = entries.filter_map do |entry|
         next unless entry.is_a?(Hash) && entry["repository"].is_a?(Hash)
-        value = entry["repository"]["html_url"]
-        next unless value.is_a?(String) && value.length.between?(1, 2000)
-        uri = RepositoryUrlNormalizer.parse(value)
-        url = RepositoryUrlNormalizer.normalize(value)
-        next unless uri && uri.userinfo.nil? && url && !discovery.unsupported_port?(value)
-        next unless discovery.supported_repository?(url) && !discovery.hidden_namespace?(url)
-        url if seen.add?(url)
+        url = discovery.candidate_url(entry["repository"]["html_url"])
+        url if url && seen.add?(url)
       end
       return if urls.empty?
 
@@ -924,12 +919,7 @@ module Project::Importers
       normalized_url = RepositoryUrlNormalizer.normalize(value)
       return [] if normalized_url.blank?
 
-      variants = [
-        normalized_url,
-        "#{normalized_url}/",
-        "#{normalized_url}.git",
-        "#{normalized_url}.git/",
-      ]
+      variants = repository_url_variants(normalized_url)
       direct_ids = Project.where(url: variants).pluck(:id)
       alias_ids = ProjectRepositoryAlias
         .where(url: normalized_url)
