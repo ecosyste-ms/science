@@ -81,6 +81,17 @@ class RepositoryTopicsRakeTest < ActiveSupport::TestCase
     assert Project.exists?(url: "https://github.com/team/tool")
   end
 
+  test "reports a top-level array as a failed topic and imports the next page" do
+    stub_request(:get, RepositoryTopics.url(@first)).to_return(status: 200, body: "[]")
+    stub_topic(@second, [{ html_url: "https://github.com/team/tool" }])
+
+    output, = capture_io { assert_raises(SystemExit) { @task.invoke } }
+    stats = JSON.parse(output)
+    assert_equal [@first], stats.fetch("failed_topics")
+    assert_equal 1, stats.fetch("created")
+    assert ExternalProjectSync.pending.exists?(project_id: Project.find_by!(url: "https://github.com/team/tool").id)
+  end
+
   test "reports an unavailable topic after processing the other page" do
     stub_topic(@first, [], status: 503)
     stub_topic(@second, [{ html_url: "https://github.com/team/tool" }])

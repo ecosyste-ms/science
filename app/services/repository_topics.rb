@@ -29,7 +29,10 @@ class RepositoryTopics
     topics.each do |topic|
       response = Project.ecosystem_http_get(url(topic), timeout: 30)
       raise ArgumentError, "HTTP #{response.status}" unless response.success?
-      repositories = JSON.parse(response.body).fetch("repositories")
+      page = JSON.parse(response.body)
+      raise ArgumentError, "invalid topic response" unless page.is_a?(Hash)
+
+      repositories = page.fetch("repositories")
       raise ArgumentError, "invalid page" unless repositories.is_a?(Array) && repositories.size <= 100
 
       urls = repositories.filter_map do |repo|
