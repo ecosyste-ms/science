@@ -5,6 +5,16 @@ class DependentPackageDiscovery
   }.freeze
   SORTS = %w[stargazers_count latest_release_published_at].freeze
   POOL_SIZE = 100
+  REGISTRIES = %w[pypi.org cran.r-project.org bioconductor.org juliahub.com].freeze
+
+  def self.import_all(registries = REGISTRIES, time: Time.current)
+    registries.map do |name|
+      new(name).import(time: time)
+    rescue PackagesApiClient::RequestError, ActiveRecord::RecordNotFound => error
+      warn "Dependent candidates for #{name}: #{error.message}"
+      { registry: name, error: error.message }
+    end
+  end
 
   def initialize(registry, client: PackagesApiClient.new(retry_requests: false))
     @registry = PackageRegistry.find_by!("lower(name) = ?", registry.downcase)
@@ -27,7 +37,7 @@ class DependentPackageDiscovery
     after_id ? result.merge(last_id: packages.last&.id) : result
   end
 
-  def seeds(limit)
+  def seeds(limit, offset: 0)
     packages = Package.ranked_by_scientific_dependents(package_ids: pool_ids)
       .except(:preload, :order)
     packages.filter_map do |package|
@@ -43,14 +53,14 @@ class DependentPackageDiscovery
         total_repositories: total, dependent_packages: dependents,
         rank: package.repository_science_score * scientific / total.to_f }
     end.sort_by { |seed| [-seed[:rank], -seed[:dependent_packages], seed[:name]] }
-      .uniq { |seed| seed[:publisher_id] }.first(limit)
+      .uniq { |seed| seed[:publisher_id] }.rotate(offset).first(limit)
   end
 
-  def report(limit: 5)
+  def report(limit: 5, offset: 0)
     limit = Integer(limit)
     raise ArgumentError, "limit must be between 1 and 10" unless limit.between?(1, 10)
 
-    selected = seeds(limit)
+    selected = seeds(limit, offset: offset)
     repositories = collect_repositories(selected)
     urls = repositories.keys
     candidates = (urls - known_urls(urls) - hidden_owner_urls(urls)).map do |url|
@@ -61,6 +71,20 @@ class DependentPackageDiscovery
     end
     { registry: @registry.name, seeds: selected, eligible_repositories: repositories.size,
       candidates: candidates.sort_by { |entry| [-entry[:seed_count], entry[:url]] } }
+  end
+
+  def import(limit: 2, time: Time.current)
+    result = report(limit: limit, offset: time.to_i / 3600 * limit)
+    discovery = ExternalRepositoryDiscovery.new
+    stats = { registry: @registry.name, seeds: result[:seeds].pluck(:name),
+      candidates: result[:candidates].size, created: 0, failed: [] }
+    result[:candidates].pluck(:url).each do |url|
+      stats[:created] += 1 if discovery.candidate_url(url) && RepositoryTopics.create_project(url)
+    rescue ArgumentError, ActiveRecord::ActiveRecordError => error
+      stats[:failed] << url
+      warn "Dependent candidate #{url}: #{error.message}"
+    end
+    stats
   end
 
   def collect_repositories(selected)

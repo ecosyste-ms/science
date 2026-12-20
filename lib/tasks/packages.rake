@@ -5,6 +5,14 @@ namespace :packages do
     puts JSON.pretty_generate(discovery.report(limit: ENV.fetch("LIMIT", 5)))
   end
 
+  desc "Create projects for candidate repositories from the next two seed packages per registry (optional: REGISTRY=pypi.org)"
+  task import_dependent_candidates: :environment do
+    registries = ENV["REGISTRY"].present? ? [ENV.fetch("REGISTRY")] : DependentPackageDiscovery::REGISTRIES
+    stats = DependentPackageDiscovery.import_all(registries)
+    puts JSON.generate(stats)
+    abort "Dependent candidate import incomplete" if stats.any? { |entry| entry[:error] || entry[:failed].any? }
+  end
+
   desc "Refresh dependent counts for the seed pool, or a registry batch with AFTER_ID (REGISTRY=pypi.org)"
   task refresh_dependent_counts: :environment do
     discovery = DependentPackageDiscovery.new(ENV.fetch("REGISTRY"))

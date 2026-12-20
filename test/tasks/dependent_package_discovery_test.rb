@@ -71,6 +71,42 @@ class DependentPackageDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "import creates and queues new candidates once and moves through the seeds each hour" do
+    travel_to Time.utc(2026, 12, 20, 10, 41)
+    Owner.create!(host: Host.create!(name: "GitHub"), login: "Hidden", hidden: true)
+    hidden_url = "https://github.com/hidden/secret"
+    %w[first second third].each_with_index do |name, index|
+      seed(name, index + 1, score: 60 - index)
+      dependents(name, "runtime", [row("new-#{name}"), row("user0"),
+        row("secret").merge(repository_url: hidden_url, repo_metadata: { html_url: hidden_url, fork: false, archived: false })])
+    end
+
+    runs = []
+    assert_difference(["Project.count", "ExternalProjectSync.count"], 3) do
+      runs << run_task("import_dependent_candidates").sole
+      travel 1.hour
+      runs << run_task("import_dependent_candidates").sole
+    end
+    assert_equal [2, 1], runs.pluck("created")
+    assert_equal %w[first second third], runs.flat_map { |run| run["seeds"] }.uniq.sort
+    refute_equal runs.first["seeds"], runs.last["seeds"]
+    assert_nil Project.find_by(url: hidden_url)
+    assert ExternalProjectSync.pending.exists?(project: Project.find_by!(url: "https://github.com/lab/new-third"))
+  end
+
+  test "import carries on to the next registry after a failed request" do
+    seed("special", 1)
+    stub_request(:get, %r{/packages/special/dependent_packages}).to_return(status: 429)
+    original = ENV.delete("REGISTRY")
+    task = Rake::Task["packages:import_dependent_candidates"]
+    task.reenable
+    output, = capture_io { assert_raises(SystemExit) { task.invoke } }
+    assert_equal DependentPackageDiscovery::REGISTRIES, JSON.parse(output).pluck("registry")
+    assert_equal 4, JSON.parse(output).count { |entry| entry["error"] }
+  ensure
+    ENV["REGISTRY"] = original
+  end
+
   test "keeps R imports and depends evidence separate without counting a seed twice" do
     @registry = PackageRegistry.create!(name: "cran.r-project.org", url: "https://cran.r-project.org",
       ecosystem: "cran", purl_type: "cran")
