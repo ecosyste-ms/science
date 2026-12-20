@@ -52,7 +52,8 @@ class DependentPackageDiscovery
 
     selected = seeds(limit)
     repositories = collect_repositories(selected)
-    candidates = (repositories.keys - known_urls(repositories.keys)).map do |url|
+    urls = repositories.keys
+    candidates = (urls - known_urls(urls) - hidden_owner_urls(urls)).map do |url|
       evidence = repositories.fetch(url).map do |(seed, name, kind), sorts|
         { seed: seed, package: name, kind: kind, sorts: sorts.uniq }
       end
@@ -91,8 +92,14 @@ class DependentPackageDiscovery
   end
 
   def known_urls(urls)
-    variants = urls.flat_map { |url| [url, "#{url}/", "#{url}.git", "#{url}.git/"] }
+    variants = urls.flat_map { |url| Project.repository_url_variants(url) }
     (Project.where(url: variants).pluck(:url) + ProjectRepositoryAlias.where(url: variants).pluck(:url))
       .map { |url| RepositoryUrlNormalizer.normalize(url) }
+  end
+
+  def hidden_owner_urls(urls)
+    by_login = urls.group_by { |url| URI.parse(url).path.split("/")[1] }
+    hidden = Owner.hidden.on_github.where("lower(login) IN (?)", by_login.keys).pluck(:login)
+    by_login.values_at(*hidden.map(&:downcase)).flatten
   end
 end

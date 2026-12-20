@@ -50,7 +50,10 @@ class DependentPackageDiscoveryTest < ActiveSupport::TestCase
     seed("other", 3, score: 45)
     seed("inconsistent", 4, total: 2)
     @users.first.repository_aliases.create!(url: "https://github.com/lab/old")
+    Owner.create!(host: Host.create!(name: "GitHub"), login: "Hidden", hidden: true)
+    hidden_url = "https://github.com/hidden/secret"
     dependents("special", "runtime", [row("new"), row("single"), row("old"), row("user0"),
+      row("secret").merge(repository_url: hidden_url, repo_metadata: { html_url: hidden_url, fork: false, archived: false }),
       row("fork").tap { |r| r[:repo_metadata][:fork] = true },
       row("archive").tap { |r| r[:repo_metadata][:archived] = true },
       row("mismatch").merge(repository_url: "https://github.com/another/project")])
@@ -59,7 +62,7 @@ class DependentPackageDiscoveryTest < ActiveSupport::TestCase
     assert_no_difference ["Project.count", "SyncProjectWorker.jobs.size"] do
       report = run_task("dependent_candidates", limit: 2)
       assert_equal %w[special other], report["seeds"].pluck("name")
-      assert_equal 4, report["eligible_repositories"]
+      assert_equal 5, report["eligible_repositories"]
       assert_equal %w[https://github.com/lab/new https://github.com/lab/single], report["candidates"].pluck("url")
       candidate = report["candidates"].first
       assert_equal 2, candidate["seed_count"]
