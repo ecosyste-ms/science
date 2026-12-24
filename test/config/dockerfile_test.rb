@@ -5,7 +5,7 @@ class DockerfileTest < ActiveSupport::TestCase
     dockerfile = Rails.root.join("Dockerfile").read
     ci = Rails.root.join(".github/workflows/ci.yml").read
 
-    assert_includes dockerfile, "ARG BRIEF_VERSION=0.16.0"
-    assert_includes ci, "https://github.com/git-pkgs/brief/releases/download/v0.16.0/brief_0.16.0_linux_amd64.tar.gz"
+    assert_includes dockerfile, "ARG BRIEF_VERSION=0.17.0"
+    assert_includes ci, "https://github.com/git-pkgs/brief/releases/download/v0.17.0/brief_0.17.0_linux_amd64.tar.gz"
   end
 end

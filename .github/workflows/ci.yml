@@ -53,17 +53,17 @@ jobs:
       - name: Install Brief
         working-directory: ${{ runner.temp }}
         env:
-          TOOL_SHA256: b524dcb54ce4d4057ba7ebef6159fc82c2e0444f7eabaf8a11ef9825dc402336
+          TOOL_SHA256: 43ad3f79730042984f8f808992faad6d503c5f9cda85f51576a313c7c03d90f4
         run: |
-          curl -fsSL --output brief.tar.gz "https://github.com/git-pkgs/brief/releases/download/v0.16.0/brief_0.16.0_linux_amd64.tar.gz"
+          curl -fsSL --output brief.tar.gz "https://github.com/git-pkgs/brief/releases/download/v0.17.0/brief_0.17.0_linux_amd64.tar.gz"
           echo "${TOOL_SHA256}  brief.tar.gz" | sha256sum --check
           sudo tar -xz -f brief.tar.gz -C /usr/local/bin brief
           brief --version
       - name: Install swhid
         working-directory: ${{ runner.temp }}
         env:
-          TOOL_VERSION: 0.1.0
-          TOOL_SHA256: 6573c1aced9872cd89a3b95fa54cd573d3e11295b6481ead54f1c38e35eb1a93
+          TOOL_VERSION: 0.2.0
+          TOOL_SHA256: 6bc9b598df321953ac2551de6a43c65a19ffabfa0fe567a65e0420242af1999b
         run: |
           curl -fsSL --output swhid.tar.gz "https://github.com/git-pkgs/swhid-go/releases/download/v${TOOL_VERSION}/swhid_${TOOL_VERSION}_linux_amd64.tar.gz"
           echo "${TOOL_SHA256}  swhid.tar.gz" | sha256sum --check

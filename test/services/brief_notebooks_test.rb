@@ -11,7 +11,7 @@ class BriefNotebooksTest < ActiveSupport::TestCase
       report = RepositoryBriefScan.call(directory)
       names = report.fetch("tools").values.flatten.map { |tool| tool.fetch("name") }
 
-      assert_equal "0.16.0", report.fetch("version")
+      assert_equal "0.17.0", report.fetch("version")
       assert_equal Gem::Version.new(report.fetch("version")), BriefRescanEnqueuer.current_version
       assert_includes names, "PyMoDAQ"
       assert_includes names, "Snakemake"
@@ -35,7 +35,7 @@ class BriefNotebooksTest < ActiveSupport::TestCase
       report = JSON.parse(output)
       notebook = report.fetch("notebooks").fetch("files").sole
 
-      assert_equal "0.16.0", report.fetch("version")
+      assert_equal "0.17.0", report.fetch("version")
       assert_equal "ok", notebook.fetch("status")
       assert_equal "python", notebook.fetch("language")
       assert_equal 1, notebook.fetch("code_cells")

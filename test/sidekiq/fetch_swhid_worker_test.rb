@@ -49,7 +49,7 @@ class FetchSwhidWorkerTest < ActiveSupport::TestCase
     assert_equal @repository, result["origin"]
     assert_equal "swh:1:rev:#{commit}", result.dig("revision", "swhid")
     assert_equal "swh:1:dir:#{tree}", result.dig("directory", "swhid")
-    assert_match(/swhid .*0\.1\.0/, result.dig("revision", "binary_version"))
+    assert_match(/swhid .*0\.2\.0/, result.dig("revision", "binary_version"))
     assert_equal "swhid-go/revision", result.dig("revision", "method")
     assert_kind_of Array, result.dig("revision", "command")
     assert_operator result["duration_ms"], :>=, 0
