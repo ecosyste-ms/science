@@ -33,11 +33,11 @@ RUN apk add --no-cache \
  && pip install docutils \
  && npm install -g repomix
 
-ARG BRIEF_VERSION=0.16.0
+ARG BRIEF_VERSION=0.17.0
 RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
  && case "$ARCH" in \
-      amd64) BRIEF_SHA256=b524dcb54ce4d4057ba7ebef6159fc82c2e0444f7eabaf8a11ef9825dc402336 ;; \
-      arm64) BRIEF_SHA256=62dfe018ced4040b17799bb6c8e4850db46ff383f67ad58f763c8ab91ee62958 ;; \
+      amd64) BRIEF_SHA256=43ad3f79730042984f8f808992faad6d503c5f9cda85f51576a313c7c03d90f4 ;; \
+      arm64) BRIEF_SHA256=6ab94d539e1e437550cf8ff534ac868c5b581f1ad56530541113ab708997a378 ;; \
       *) exit 1 ;; \
     esac \
  && wget -qO /tmp/brief.tar.gz "https://github.com/git-pkgs/brief/releases/download/v${BRIEF_VERSION}/brief_${BRIEF_VERSION}_linux_${ARCH}.tar.gz" \
@@ -59,7 +59,7 @@ RUN ARCH=$(uname -m | sed 's/aarch64/arm64/') \
  && rm /tmp/scc.tar.gz \
  && scc --version
 
-ARG SWHID_VERSION=0.1.0
+ARG SWHID_VERSION=0.2.0
 RUN ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') \
  && wget -qO- "https://github.com/git-pkgs/swhid-go/releases/download/v${SWHID_VERSION}/swhid_${SWHID_VERSION}_linux_${ARCH}.tar.gz" \
     | tar -xz -C /usr/local/bin swhid \
