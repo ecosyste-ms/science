@@ -90,8 +90,8 @@ GEM
       rack (>= 2.0.0)
     asciidoctor (2.0.26)
     aws-eventstream (1.4.1)
-    aws-partitions (1.1321.0)
-    aws-sdk-core (3.276.0)
+    aws-partitions (1.1327.0)
+    aws-sdk-core (3.278.1)
       aws-eventstream (~> 1, >= 1.4.1)
       aws-partitions (~> 1, >= 1.992.0)
       aws-sigv4 (~> 1.9)
@@ -100,10 +100,10 @@ GEM
       jmespath (~> 1, >= 1.6.1)
       logger
       rexml (~> 3.4, >= 3.4.2)
-    aws-sdk-kms (1.147.0)
-      aws-sdk-core (~> 3, >= 3.276.0)
+    aws-sdk-kms (1.149.0)
+      aws-sdk-core (~> 3, >= 3.278.0)
       aws-sigv4 (~> 1.5)
-    aws-sdk-s3 (1.248.1)
+    aws-sdk-s3 (1.248.2)
       aws-sdk-core (~> 3, >= 3.276.0)
       aws-sdk-kms (~> 1)
       aws-sigv4 (~> 1.5)
@@ -540,10 +540,10 @@ CHECKSUMS
   appsignal (5.0.8) sha256=cd328d850e1b199a0fac1b746856ea31bca7ef2cc3d51fe6aa61089c463ef75c
   asciidoctor (2.0.26) sha256=16e3accf1fc206bbd6335848649d7fd65f31d2daa60d85af13d47a8ee4b071c1
   aws-eventstream (1.4.1) sha256=ceb6a99c61df4bb00344e54aed0351574beca24f87a0d1487d1d2ed80929ce96
-  aws-partitions (1.1321.0) sha256=a3fe31d892cbbfbbabdafbc979909ddb89f4f790b65a3ce2fa4b057019e187ef
-  aws-sdk-core (3.276.0) sha256=afc105ba3a816c414b5df3d1c30ae4b38d8bb64783d425859fa51f4e06bd1108
-  aws-sdk-kms (1.147.0) sha256=017484dbac75d7f4dac621b6e3ca6e1cb60fe052e72a00bc17abca60a7fcfd0d
-  aws-sdk-s3 (1.248.1) sha256=e5ba5f28c7922a65cd4a3e2a850743534109d391d248710a9348d8cf7db82a50
+  aws-partitions (1.1327.0) sha256=08760611a3a7a530e3206ce01d2caa2aac4fdeefa0c83363313dde10764d74f9
+  aws-sdk-core (3.278.1) sha256=d402c4cec887983b2ac00b05f315f32a3075ab1fa48635c3951bc81d782d7b8c
+  aws-sdk-kms (1.149.0) sha256=3e245e309b7403b19046f1546f425a24d83ae1f94928e9e49df6d6569fa04661
+  aws-sdk-s3 (1.248.2) sha256=b0b3349fbe918849d0673329d7f60ed5fb3c581c9c3d428b23e61e8890465310
   aws-sigv4 (1.12.1) sha256=6973ff95cb0fd0dc58ba26e90e9510a2219525d07620c8babeb70ef831826c00
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
   bibtex-ruby (6.2.0) sha256=d610eba78d6adf503a843daf144644449fb34e7c3f4a75e9ab67fae5dfd7c69a
