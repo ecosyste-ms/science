@@ -124,7 +124,7 @@ class DependentPackageDiscoveryTest < ActiveSupport::TestCase
     package.update!(ecosystems_checked_at: checked)
     record = { id: 1, purl: package.purl, dependent_packages_count: 72, dependent_repos_count: 75 }
     request = stub_request(:post, "https://packages.ecosyste.ms/api/v1/packages/bulk_lookup")
-      .with(body: { purls: [package.purl, other.purl] })
+      .with(body: { purls: [package.purl, other.purl], compact: true })
       .to_return(body: [record, record.merge(id: 2)].to_json)
     report = run_task("refresh_dependent_counts")
     assert_equal [other.id], report["skipped"]
@@ -144,7 +144,7 @@ class DependentPackageDiscoveryTest < ActiveSupport::TestCase
     active = seed("active", 2, score: 0)
     active.update!(ecosystems_sync_started_at: Time.current)
     stub_request(:post, "https://packages.ecosyste.ms/api/v1/packages/bulk_lookup")
-      .with(body: { purls: [active.purl] })
+      .with(body: { purls: [active.purl], compact: true })
       .to_return(body: [{ id: 2, purl: active.purl, dependent_packages_count: 9, dependent_repos_count: 12 }].to_json)
 
     report = run_task("refresh_dependent_counts", after_id: first.id)
