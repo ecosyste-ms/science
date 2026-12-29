@@ -72,7 +72,7 @@ class ProjectImportersTest < ActiveSupport::TestCase
         { repository_url: "https://github.com/C/D", status: "removed" },
       ],
     }.to_json
-    stub_request(:get, %r{packages\.ecosyste\.ms/api/v1/keywords/astronomy}).to_return(status: 200, body: body)
+    stub_request(:get, %r{packages\.ecosyste\.ms/api/v1/keywords/astronomy}).with(query: hash_including("compact" => "true")).to_return(status: 200, body: body)
 
     assert_difference("Project.count", 1) { Project.import_keyword("astronomy") }
     assert Project.exists?(url: "https://github.com/a/b")
@@ -124,7 +124,7 @@ class ProjectImportersTest < ActiveSupport::TestCase
   # ---- import_from_package_keyword ----
 
   test "import_from_package_keyword only imports github repos" do
-    stub_request(:get, "https://packages.ecosyste.ms/api/v1/keywords/bio?page=1")
+    stub_request(:get, "https://packages.ecosyste.ms/api/v1/keywords/bio?page=1&compact=true")
       .to_return(status: 200, body: {
         packages: [
           { repository_url: "https://github.com/a/b" },
@@ -132,7 +132,7 @@ class ProjectImportersTest < ActiveSupport::TestCase
           { repository_url: nil },
         ],
       }.to_json)
-    stub_request(:get, "https://packages.ecosyste.ms/api/v1/keywords/bio?page=2")
+    stub_request(:get, "https://packages.ecosyste.ms/api/v1/keywords/bio?page=2&compact=true")
       .to_return(status: 200, body: { packages: [] }.to_json)
 
     stats = nil

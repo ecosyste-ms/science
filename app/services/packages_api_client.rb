@@ -68,7 +68,7 @@ class PackagesApiClient
   end
 
   def bulk_lookup(purls)
-    response = connection.post("packages/bulk_lookup", { purls: purls }.to_json, "Content-Type" => "application/json")
+    response = connection.post("packages/bulk_lookup", { purls: purls, compact: true }.to_json, "Content-Type" => "application/json")
     package_rows(response)
   rescue Faraday::Error => error
     raise RequestError, "packages.ecosyste.ms request failed: #{error.class}"
