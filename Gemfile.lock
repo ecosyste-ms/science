@@ -300,8 +300,7 @@ GEM
     public_suffix (7.1.0)
     puma (8.2.1)
       nio4r (~> 2.0)
-    purl (1.8.1)
-      addressable (~> 2.8)
+    purl (2.0.0)
     racc (1.8.1)
     rack (3.2.9)
     rack-cors (3.0.0)
@@ -498,7 +497,7 @@ DEPENDENCIES
   pghero
   public_suffix
   puma
-  purl (~> 1.8)
+  purl (~> 2.0)
   rack-cors
   rails (~> 8.1.1)
   rails-controller-testing
@@ -659,7 +658,7 @@ CHECKSUMS
   prism (2.3.0-x86_64-linux-musl) sha256=e431e11aa598aef88563449db6f58bb60217634be1721f662af8d8a3e4d4261c
   public_suffix (7.1.0) sha256=065ce917c650e71ed3b79f29f950cc64bcec8bf360baf664e0d850a8f3d79db9
   puma (8.2.1) sha256=cc7dd32aa23331099407b3337600bc6e51612e6f7a0cc7d413f0e1e1fafed7b0
-  purl (1.8.1) sha256=2d95954e147a99c785de6fec1c122ceb836aafffe823522d75c705c104074ea5
+  purl (2.0.0) sha256=c59f46c61c5a4d6da5a172a5bfba7e3db0fc770d91cdf29f7854a2c5f766e255
   racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
   rack (3.2.9) sha256=8235c1d08f0c461bedcff4413bbeba888173e5b09e1332ae951c98f0ee460dcc
   rack-cors (3.0.0) sha256=7b95be61db39606906b61b83bd7203fa802b0ceaaad8fcb2fef39e097bf53f68
